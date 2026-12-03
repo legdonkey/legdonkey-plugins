@@ -41,7 +41,7 @@ bailian-tts 用阿里百炼 `qwen-audio-3.1-tts-flash` / `qwen-audio-3.1-tts-plu
 - 录音：麦克风选择、实时电平、计时（10～20 秒最佳，5～60 秒可用）、回放与重录、选择已有文件。
 - 录后检查：帧电平 p90 低于 -24 dBFS 提示音量偏小（会带回响），采样峰值 ≥ 0.98 提示削波。
 - 复刻：前缀为 1～10 位字母数字；可选降噪与增强。Flash / Plus 各自创建音色，`target_model` 与合成模型强绑定；Plus 的独立复刻抗噪能力更强，不能与 Flash 复刻 ID 混用，切换模型需重新复刻。
-- 模型界面：顶部 Flash、Plus、Next、Eleven 配置区严格互斥；Flash / Plus 展示各自的音色与复刻，Next 隐藏音色清单、收藏与指令框，显示已保存的声音描述；Eleven 只使用 ElevenLabs Key 和音色库，不受百炼 Key gate 限制。Next / Eleven 的复刻栏以现有 gate / verdict 展示本模型说明和模型设置入口，Eleven 另提供去选音色按钮，不显示 Flash 录音界面。状态与关闭汇总只报告当前模型的 Key、收藏或声音描述；Eleven onboarding 按 ElevenLabs Key 判断。
+- 模型界面：顶部 Flash、Plus、Next、Eleven、豆包配置区严格互斥；豆包（`doubao-seed-tts-3.0`）与 Eleven 一样使用独立 Key、音色清单和收藏，不受百炼 Key gate 限制，试听台另有指令输入框；Flash / Plus 展示各自的音色与复刻，Next 隐藏音色清单、收藏与指令框，显示已保存的声音描述；Eleven 只使用 ElevenLabs Key 和音色库，不受百炼 Key gate 限制。Next / Eleven 的复刻栏以现有 gate / verdict 展示本模型说明和模型设置入口，Eleven 另提供去选音色按钮，不显示 Flash 录音界面。状态与关闭汇总只报告当前模型的 Key、收藏或声音描述；Eleven onboarding 按 ElevenLabs Key 判断。
 - 试听：原声与复刻音色对比；可输入自定义句子（支持 `[laughing]`、`[serious]` 等标签）再合成，仅限当前 Flash / Plus；其他模型调用百炼复刻管理接口直接报错。
 - 收尾：设为默认音色 / 加入收藏 / 不收藏 / 删除并重录（删除不可恢复，需确认）；点「完成」关闭服务。
 - 选音色：Flash 显示 68 个系统音色，Plus 仅显示 4 个旗舰系统音色，不显示空系统分组；清单按分组（精品中文 / 多语种与方言 / 精品英文 / 其他系统 / 我的复刻 / 已收藏）、性别、关键词筛选；试听句子与指令（≤100 字符，汉字计 2）对所有音色通用；键盘 ↑↓ 换音色、回车试听；收藏 / 取消收藏 / 设为默认按目标模型写 `favorites.txt` / `plus-favorites.txt`；复刻音色可删除（需确认）；没有官方样音，全部现场合成。

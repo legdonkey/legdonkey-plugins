@@ -18,7 +18,7 @@ def verify(root, use_codex, use_claude=False):
     home = root / "new user"
     home.mkdir()
     env = {k: v for k, v in os.environ.items() if k not in (
-        "DASHSCOPE_API_KEY", "ELEVENLABS_API_KEY", "SFM_WORKSPACE_ID", "BAILIAN_TTS_VENV", "VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR")}
+        "DASHSCOPE_API_KEY", "ELEVENLABS_API_KEY", "DOUBAO_SPEECH_API_KEY", "SFM_WORKSPACE_ID", "BAILIAN_TTS_VENV", "VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR")}
     env.update(HOME=str(home), USERPROFILE=str(home), CODEX_HOME=str(home / ".codex"),
                CLAUDE_CONFIG_DIR=str(home / ".claude"), CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
     source = root / "market"
@@ -111,6 +111,8 @@ def verify(root, use_codex, use_claude=False):
         with urllib.request.urlopen(f"{base}/state?t={token}", timeout=10) as response:
             state = json.load(response)
         assert state["deps"]["dashscope"] and not state["key"]["configured"] and not state["eleven_key"]["configured"]
+        assert not state["doubao_key"]["configured"] and state["doubao_favorites"] == []
+        assert len(state["doubao_catalog"]) == 69 and state["doubao_console"].startswith("https://console.volcengine.com/")
         urllib.request.urlopen(urllib.request.Request(f"{base}/done?t={token}", data=b"{}"), timeout=10).close()
         process.wait(timeout=10)
         assert process.returncode == 0

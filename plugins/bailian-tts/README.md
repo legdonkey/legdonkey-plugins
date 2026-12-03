@@ -8,7 +8,7 @@
 >
 > ← 返回[仓库总览](../../README.md) ｜ 姊妹插件：[privatize-fork](../privatize-fork/)
 
-同一份技能可安装到 Claude Code、Codex 与 Pi。所有文本合成跟随工作台默认模型，支持百炼 Flash / Plus / Next 与 Eleven v4 / Turbo。Flash 的 68 个系统音色与 Plus 的 4 个旗舰系统音色都接受任意自然语言指令，文案里可以直接嵌入情感与拟声标签；Flash / Plus 各自支持声音复刻与独立收藏，复刻音色不能跨模型混用。
+同一份技能可安装到 Claude Code、Codex 与 Pi。所有文本合成跟随工作台默认模型，支持百炼 Flash / Plus / Next、Eleven v4 / Turbo 与火山引擎豆包 Doubao-Seed-TTS-3.0。Flash 的 68 个系统音色与 Plus 的 4 个旗舰系统音色都接受任意自然语言指令，文案里可以直接嵌入情感与拟声标签；Flash / Plus 各自支持声音复刻与独立收藏，复刻音色不能跨模型混用。
 
 ## 解决什么问题
 
@@ -26,8 +26,9 @@
 | **脚本批量配音** | `script` 按脚本逐段生成，每段可切换音色和指令，输出分段 `wav`、拼接好的 `all.wav`、`subtitles.srt` 和 `manifest.json`，可直接拖进剪辑工具。 |
 | **配音工作台** | `ui` 在浏览器打开一个本地页面，顶栏四栏：**开始**介绍插件能做什么、检查运行环境，并引导创建 API Key（助手在默认浏览器打开百炼控制台的创建页、交给你操作，你复制后它读剪贴板、校验并保存，key 不出现在对话里）；**选音色**左侧清单列出 Flash 68 个系统音色或 Plus 4 个旗舰系统音色，以及本模型可用的复刻音色，右侧试听台用同一句话逐个现场合成，清单上记下每个音色这条的时长，满意的收藏、设为默认，复刻音色也能在这里删除；**选中朗读**（仅 macOS）一键安装朗读入口，选好鼠标和按键后确认即可自动改 OpenLogi 配置（先整份备份、只改这一个键），键盘快捷键一键配置（本机编译并启动后台小助手「百炼朗读助手」，向系统注册 ⌃⌥⌘S 等全局快捷键，Orca、终端里也有效；首次需开辅助功能权限，可一键移除），并能现场试读、查看朗读日志；**声音复刻**是「录音 → 质检 → 试听 → 完成」四步向导，开录后整屏只留念稿、大号计时和电平表，录完先给结论再逐项列出时长、音量、破音和波形。第一次使用时总是先落在「开始」。服务只监听 `127.0.0.1` 并校验一次性 token，页面不引用任何外部资源。 |
 | **Eleven v4 / Turbo** | 工作台支持 `eleven_v4` 与 `eleven_v4_turbo`，共用 Key 和收藏；Turbo 使用官方 TTD WebSocket 接收音频，仍收齐整段后播放，不恢复文本分段。独立保存 ElevenLabs API Key、读取账号音色和管理本地收藏；第 1 个收藏供中键朗读使用。首次从账号音色导入可用的 Siqi Liu、Adrian、Roger，百炼收藏不变。密钥由用户在密码输入框保存，权限 600，不经过对话；也支持 `ELEVENLABS_API_KEY`。先校验 Key 并保存模型设置，再由用户点击试听（消耗 ElevenLabs 额度）。 |
-| **朗读字数** | 顶部选择模型后可配置独立的朗读字数上限，初始均为 1500 字；保存后用于中键、快捷键与试读。Flash / Plus 各可设 1～20000，Next 1～2800，Eleven v4 / Turbo 各 1～2000。CLI 的 `say --max N` 可覆盖本地值；输出时长限制不变，UI 音色试听仍最多 200 字。 |
-| **模型切换** | 工作台顶部展开「默认模型」，可保存 Flash / Plus / Next / Eleven v4 / Eleven v4 Turbo 切换，同时用于 UI 试听及 `gen` / `script` / `preview` / `say`。Next 沿用 API Key，需配置北京业务空间 ID 与文字声音描述；不使用 Flash / Plus 收藏音色。配置保存在 `~/.config/bailian-tts/settings.json`，`SFM_WORKSPACE_ID` 环境变量优先。普通场景音频最长 120 秒，长文可能无法完整朗读，建议先试短句。各模型有独立配置面板与专属界面：Flash / Plus 管理对应音色与复刻；Next 仅显示声音描述试听；Eleven 仅显示 ElevenLabs Key 与音色，不受百炼 Key 限制。Next / Eleven 的复刻栏只显示本模型说明与切换入口，不显示 Flash 录音界面。 |
+| **Doubao-Seed-TTS-3.0** | 工作台支持火山引擎豆包 `doubao-seed-tts-3.0`：独立保存豆包语音 API Key（权限 600，不经过对话，也支持 `DOUBAO_SPEECH_API_KEY`），内置 69 个预置音色的官方快照，独立本地收藏，第 1 个收藏供中键朗读使用。支持表达指令、语速和文本内英文方括号标签。按字符后付费，1 个汉字计 2 个字符，新账号有免费额度。 |
+| **朗读字数** | 顶部选择模型后可配置独立的朗读字数上限，初始均为 1500 字；保存后用于中键、快捷键与试读。Flash / Plus 各可设 1～20000，Next 1～2800，Eleven v4 / Turbo 各 1～2000，豆包 1～10000。CLI 的 `say --max N` 可覆盖本地值；输出时长限制不变，UI 音色试听仍最多 200 字。 |
+| **模型切换** | 工作台顶部展开「默认模型」，可保存 Flash / Plus / Next / Eleven v4 / Eleven v4 Turbo / Doubao-Seed-TTS-3.0 切换，同时用于 UI 试听及 `gen` / `script` / `preview` / `say`。Next 沿用 API Key，需配置北京业务空间 ID 与文字声音描述；不使用 Flash / Plus 收藏音色。配置保存在 `~/.config/bailian-tts/settings.json`，`SFM_WORKSPACE_ID` 环境变量优先。普通场景音频最长 120 秒，长文可能无法完整朗读，建议先试短句。各模型有独立配置面板与专属界面：Flash / Plus 管理对应音色与复刻；Next 仅显示声音描述试听；Eleven 仅显示 ElevenLabs Key 与音色，不受百炼 Key 限制。Next / Eleven 的复刻栏只显示本模型说明与切换入口，不显示 Flash 录音界面。 |
 | **选中即朗读** | `say`（仅 macOS）：在任意 App 里选中文字，按一下鼠标按键或快捷键就用收藏的默认音色读出来。自动去掉代码块和 Markdown 符号，按当前模型的字数配置截断（初始 1500 字）；整段一次合成，完成后播放；再按一次立即停止。`say --install` 生成 `~/.local/bin/bailian-say` 入口，并打印 OpenLogi 鼠标按键和键盘快捷键的配置方法。 |
 | **声音复刻** | `clone` 直接接收本地录音（m4a/mp3/wav 等），自动转码、检查时长、上传百炼临时存储并完成复刻，无需自备 OSS；Flash / Plus 的 `target_model` 与合成模型强绑定，切换模型需重新复刻；`voices --mine` 查询、`delete` 删除。 |
 | **收藏音色** | `fav add` 收藏常用音色，`voices` 中标 ★；未指定音色时默认用收藏的第 1 个，Flash 收藏存在本机 `~/.config/bailian-tts/favorites.txt`，Plus 独立存在 `~/.config/bailian-tts/plus-favorites.txt`，重装插件不丢。Plus 文件不存在时只读继承 Flash 收藏中的旗舰系统音色；保存后独立，空文件不再继承。 |
@@ -99,7 +100,7 @@ Flash 脚本格式示例（每行一段，`@voice` / `@instruct` 切换之后各
 
 Flash / Plus 的复刻音色与模型强绑定：ID 分别以 `qwen-audio-3.1-tts-flash-` / `qwen-audio-3.1-tts-plus-` 开头，不能混用。Plus 仅支持龙安欢 `longanhuan_v3.1`、龙安灵心 `longanlingxin_v3.1`、龙安风悦 `longanfengyue_v3.1`、许南川 `xunanchuan_v3.1` 这 4 个旗舰系统音色，以及为 Plus 创建的复刻音色；其余系统音色仅 Flash 支持。
 
-Plus 沿用北京地域百炼 API Key，支持抗噪能力更强的独立声音复刻。合成按输入文本字符计费，1.4 元/万字符，不按时长计费，以官方账单为准。Flash / Plus 的 `gen` / `preview` / `script` 单段上限均为 20000 字符，不自动截断；选中朗读初始上限仍为 1500 字。`voices` / `fav` / `clone` 可用 `--model qwen-audio-3.1-tts-plus` 显式指定管理目标，不改变默认合成模型；默认 Next / Eleven 且未指定 `--model` 时，CLI 音色管理直接报错，不会静默操作 Flash。UI 也不加载或下发 Flash 音色与收藏。状态与关闭汇总仅展示当前模型配置；Eleven 的首次引导按 ElevenLabs Key 状态判断。
+Plus 沿用北京地域百炼 API Key，支持抗噪能力更强的独立声音复刻。合成按输入文本字符计费，1.4 元/万字符，不按时长计费，以官方账单为准。Flash / Plus 的 `gen` / `preview` / `script` 单段上限均为 20000 字符，不自动截断；选中朗读初始上限仍为 1500 字。`voices` / `fav` / `clone` 可用 `--model qwen-audio-3.1-tts-plus` 显式指定管理目标，不改变默认合成模型；默认 Next / Eleven / 豆包且未指定 `--model` 时，CLI 音色管理直接报错，不会静默操作 Flash。UI 也不加载或下发 Flash 音色与收藏。状态与关闭汇总仅展示当前模型配置；Eleven 的首次引导按 ElevenLabs Key 状态判断。
 
 不在范围内：
 
