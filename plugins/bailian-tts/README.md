@@ -8,7 +8,7 @@
 >
 > ← 返回[仓库总览](../../README.md) ｜ 姊妹插件：[privatize-fork](../privatize-fork/)
 
-同一份技能可安装到 Claude Code、Codex 与 Pi。所有文本合成跟随工作台默认模型，支持百炼 Flash / Plus / Next、Eleven v4 / Turbo 与火山引擎豆包 Doubao-Seed-TTS-3.0。Flash 的 68 个系统音色与 Plus 的 4 个旗舰系统音色都接受任意自然语言指令，文案里可以直接嵌入情感与拟声标签；Flash / Plus 各自支持声音复刻与独立收藏，复刻音色不能跨模型混用。
+同一份技能可安装到 Claude Code、Codex 与 Pi。所有文本合成跟随工作台默认模型，支持百炼 Flash / Plus / Next、Eleven v4 / Turbo 与火山引擎豆包 Doubao-Seed-TTS-3.0。Flash 的 68 个系统音色与 Plus 的 4 个旗舰系统音色都接受任意自然语言指令，文案里可以直接嵌入情感与拟声标签；Flash / Plus / 豆包各自支持声音复刻与独立收藏，复刻音色不能跨模型混用。
 
 ## 解决什么问题
 
@@ -97,6 +97,8 @@ Flash 脚本格式示例（每行一段，`@voice` / `@instruct` 切换之后各
 底层脚本是 `skills/bailian-tts/scripts/tts.py`，会从自身相邻的 `references/voices.json` 读取音色数据，不依赖固定安装路径。
 
 ## 模型支持边界
+
+豆包的声音复刻沿用豆包语音 API Key，录音需 10～60 秒。后付费音色自己起名即可创建，提交和官方试听不收音色费，第一次合成时收取 138 元音色槽位费并锁定音色；预付费音色先在控制台购买槽位，再用音色 ID 上传训练。未激活的后付费音色在合成前会被拦下：工作台弹出确认框，命令行需要加 `--activate`。费用以官方账单为准。
 
 Flash / Plus 的复刻音色与模型强绑定：ID 分别以 `qwen-audio-3.1-tts-flash-` / `qwen-audio-3.1-tts-plus-` 开头，不能混用。Plus 仅支持龙安欢 `longanhuan_v3.1`、龙安灵心 `longanlingxin_v3.1`、龙安风悦 `longanfengyue_v3.1`、许南川 `xunanchuan_v3.1` 这 4 个旗舰系统音色，以及为 Plus 创建的复刻音色；其余系统音色仅 Flash 支持。
 

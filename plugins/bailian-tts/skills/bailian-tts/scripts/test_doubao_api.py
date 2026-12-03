@@ -36,6 +36,7 @@ class DoubaoTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         for p in (patch.object(api, "KEY_PATH", Path(tmp.name) / "doubao.key"),
                   patch.object(api, "FAV_PATH", Path(tmp.name) / "doubao-favorites.json"),
+                  patch.object(api, "CLONE_PATH", Path(tmp.name) / "doubao-clones.json"),
                   patch.dict(os.environ, {api.KEY_ENV: ""})):
             p.start()
             self.addCleanup(p.stop)
@@ -138,6 +139,190 @@ class DoubaoTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "音色 ID"):
                 api.update_favorite("../bad", "", action)
         self.assertEqual(api.favorites(), [row])
+
+    def clone_result(self, status=2, voice="S_sample123"):
+        return response(json.dumps({"speaker_id": voice, "status": status, "available_training_times": 0,
+                                    "speaker_status": [{"demo_audio": ""}, {"demo_audio": "https://demo.test/audio"}]}).encode())
+
+    def test_clone_contract_and_record(self):
+        api.save_key(KEY)
+        wav = api.CLONE_PATH.with_suffix(".wav")
+        wav.write_bytes(b"wav")
+        ids = set()
+        for custom in (None, "My-Voice_123"):
+            speaker_id = None if custom else "S_sample123"
+            self.urlopen.side_effect = [self.clone_result()]
+            result = api.clone(wav, speaker_id, custom, language=3, denoise=bool(custom))
+            self.assertEqual(result, {"voice": "S_sample123", "status": 2, "trainings_left": 0, "ready": True,
+                                      "demo_audio": "https://demo.test/audio", "postpaid": bool(custom)})
+            request = self.urlopen.call_args.args[0]
+            self.assertEqual(request.get_method(), "POST")
+            self.assertEqual(request.full_url, "https://voice.cn-beijing.volces.com/api/v3/tts/voice_clone")
+            self.assertEqual(self.urlopen.call_args.kwargs, {"timeout": 180})
+            headers = {k.lower(): v for k, v in request.header_items()}
+            ids.add(uuid.UUID(headers.pop("x-api-request-id")))
+            self.assertEqual(headers, {"content-type": "application/json", "x-api-key": KEY})
+            payload = {"speaker_id": speaker_id or "custom_speaker_id", "language": 3, "audio": {"data": "d2F2", "format": "wav"}}
+            if custom:
+                payload.update(custom_speaker_id=custom, extra_params={"enable_audio_denoise": True})
+            self.assertEqual(json.loads(request.data), payload)
+            self.assertEqual(api.clones(), {"S_sample123": {"postpaid": True, "custom": custom, "activated": False}} if custom else {})
+        self.assertEqual(len(ids), 2)
+
+    def test_clone_sends_demo_text_only_when_given(self):
+        api.save_key(KEY)
+        wav = api.CLONE_PATH.with_suffix(".wav")
+        wav.write_bytes(b"wav")
+        for demo_text, expected in ((" 换一句台词 ", {"demo_text": "换一句台词"}), ("  ", None)):
+            self.urlopen.side_effect = [self.clone_result()]
+            api.clone(wav, custom_name="My-Voice_123", demo_text=demo_text)
+            self.assertEqual(json.loads(self.urlopen.call_args.args[0].data).get("extra_params"), expected)
+
+    def test_clone_validates_arguments_file_and_key_before_network(self):
+        wav = api.CLONE_PATH.with_suffix(".wav")
+        for name in ("S_abc12345", "zh_female_x1", "myvoice_bigtts", "short", api.DEFAULT_VOICE):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "自定义名称须以字母开头"):
+                api.clone(wav, custom_name=name)
+        for arguments in ({}, {"speaker_id": "S_sample123", "custom_name": "My-Voice_123"}):
+            with self.assertRaisesRegex(ValueError, "二选一"):
+                api.clone(wav, **arguments)
+        with open(wav, "wb") as f:
+            f.truncate(10 * 1024 * 1024 + 1)
+        with self.assertRaisesRegex(ValueError, "超过 10 MB"):
+            api.clone(wav, speaker_id="S_sample123")
+        wav.write_bytes(b"wav")
+        with self.assertRaisesRegex(ValueError, "保存豆包语音 API Key"):
+            api.clone(wav, custom_name="My-Voice_123")
+        self.assertTrue(api.is_custom_name("A" * 256))
+        api.check_voice("A" * 256)
+        self.assertFalse(api.is_custom_name("A" * 257))
+        with patch.object(api, "catalog", return_value=[{"voice": "My-Voice_123"}]):
+            with self.assertRaisesRegex(ValueError, "自定义名称须以字母开头"):
+                api.clone(wav, custom_name="My-Voice_123")
+        self.urlopen.assert_not_called()
+
+    def test_clone_polls_using_registered_custom_name(self):
+        api.save_key(KEY)
+        wav = api.CLONE_PATH.with_suffix(".wav")
+        wav.write_bytes(b"wav")
+        self.urlopen.side_effect = [self.clone_result(1), self.clone_result(4)]
+        with patch.object(api.time, "sleep") as sleep:
+            result = api.clone(wav, custom_name="My-Voice_123")
+        sleep.assert_called_once_with(2)
+        req = self.urlopen.call_args.args[0]
+        self.assertEqual(req.full_url, "https://voice.cn-beijing.volces.com/api/v3/tts/get_voice")
+        self.assertEqual(json.loads(req.data), {"speaker_id": "custom_speaker_id", "custom_speaker_id": "My-Voice_123"})
+        self.assertTrue(result["ready"])
+        self.assertTrue(api.clones()["S_sample123"]["activated"])
+
+    def test_pending_clone_keeps_guard_after_poll_deadline_or_query_failure(self):
+        api.save_key(KEY)
+        wav = api.CLONE_PATH.with_suffix(".wav")
+        wav.write_bytes(b"wav")
+        elapsed = 0
+        def wait(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+        self.urlopen.side_effect = lambda *args, **kwargs: self.clone_result(1)
+        with patch.object(api.time, "monotonic", side_effect=lambda: elapsed), patch.object(api.time, "sleep", side_effect=wait):
+            result = api.clone(wav, custom_name="My-Voice_123")
+        self.assertFalse(result["ready"])
+        self.assertLessEqual(elapsed, 60)
+        self.assertGreater(elapsed, 0)
+        paths = [c.args[0].full_url.split("/")[-1] for c in self.urlopen.call_args_list]
+        self.assertEqual(paths.count("voice_clone"), 1)
+        self.assertEqual(paths[1:], ["get_voice"] * (len(paths) - 1))
+        self.urlopen.side_effect = OSError("offline")
+        with self.assertRaisesRegex(ValueError, "豆包声音复刻连接失败"):
+            api.synth("试听", result["voice"])
+        self.assertTrue(self.urlopen.call_args.args[0].full_url.endswith("/get_voice"))
+
+    def test_concurrent_registrations_keep_each_postpaid_id(self):
+        from concurrent.futures import ThreadPoolExecutor
+        api.save_key(KEY)
+        wav = api.CLONE_PATH.with_suffix(".wav")
+        wav.write_bytes(b"wav")
+        names = [f"My-Voice-{i}" for i in range(8)]
+        self.urlopen.side_effect = lambda req, timeout: self.clone_result(2, "S_" + json.loads(req.data)["custom_speaker_id"])
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda name: api.clone(wav, custom_name=name), names))
+        self.assertEqual(api.clones(), {r["voice"]: {"postpaid": True, "activated": False, "custom": name}
+                                        for name, r in zip(names, results)})
+
+    def test_needs_activation_and_status_cache(self):
+        self.assertFalse(api.needs_activation(api.DEFAULT_VOICE))
+        self.assertFalse(api.needs_activation("S_sample123"))
+        self.urlopen.assert_not_called()
+        api.save_key(KEY)
+        voice = "My-Voice_123"
+        self.urlopen.side_effect = [self.clone_result(0), self.clone_result(2), self.clone_result(4), self.clone_result()]
+        with self.assertRaisesRegex(ValueError, "不存在或尚未训练成功"):
+            api.needs_activation(voice)
+        self.assertTrue(api.needs_activation(voice))
+        self.assertFalse(api.needs_activation(voice))
+        self.assertFalse(api.needs_activation(voice))
+        self.assertEqual(api.clones()[voice], {"postpaid": True, "activated": True})
+        self.assertEqual(self.urlopen.call_count, 3)
+        self.assertEqual(json.loads(self.urlopen.call_args.args[0].data), {"speaker_id": "custom_speaker_id", "custom_speaker_id": voice})
+        api.get_voice("S_sample123")
+        self.assertEqual(json.loads(self.urlopen.call_args.args[0].data), {"speaker_id": "S_sample123"})
+        self.urlopen.side_effect = OSError("offline")
+        with self.assertRaisesRegex(ValueError, "豆包声音复刻连接失败"):
+            api.needs_activation("Another-voice")
+
+    def test_synth_requires_explicit_activation_then_reuses_record(self):
+        api.save_key(KEY)
+        wav = api.CLONE_PATH.with_suffix(".wav")
+        wav.write_bytes(b"wav")
+        self.urlopen.side_effect = [self.clone_result(), self.clone_result(), response(FINAL), response(AUDIO + FINAL), response(AUDIO + FINAL)]
+        voice = api.clone(wav, custom_name="My-Voice_123")["voice"]
+        self.urlopen.reset_mock()
+        with self.assertRaisesRegex(api.ActivationRequired, "首次合成将收取 138 元音色槽位费"):
+            api.synth("试听", voice)
+        self.assertEqual([c.args[0].full_url.split("/")[-1] for c in self.urlopen.call_args_list], ["get_voice"])
+        with self.assertRaisesRegex(ValueError, "未返回音频"):
+            api.synth("确认", voice, activate=True)
+        self.assertFalse(api.clones()[voice]["activated"])
+        self.assertEqual(api.synth("确认", voice, activate=True), b"abc")
+        self.assertEqual(api.clones()[voice], {"postpaid": True, "custom": "My-Voice_123", "activated": True})
+        self.assertEqual(api.synth("朗读", voice), b"abc")
+        self.assertEqual([c.args[0].full_url.split("/")[-1] for c in self.urlopen.call_args_list],
+                         ["get_voice", "streaming", "streaming", "streaming"])
+
+    def test_clone_http_errors_redact_details_and_keep_hints(self):
+        api.save_key(KEY)
+        for status, code, hint in ((403, "forbidden", "后付费音色服务"), (400, 45001123, "该音色的训练次数已用完"),
+                                   (400, 45001107, "音色 ID 不存在"), (401, "unauthorized", "重新保存豆包语音 API Key")):
+            payload = {"code": code, "message": KEY + " https://example.test/private " + "错" * 800}
+            if status == 403:
+                payload = {"event": "error", "error": payload}
+            self.urlopen.side_effect = urllib.error.HTTPError("", status, "", {"X-Tt-Logid": "log123"}, io.BytesIO(json.dumps(payload).encode()))
+            with self.subTest(status=status, code=code), self.assertRaises(ValueError) as e:
+                api.get_voice("S_sample123")
+            message = str(e.exception)
+            self.assertTrue(message.startswith(f"豆包声音复刻请求失败（HTTP {status}）：{code}："))
+            self.assertIn("（logid log123）", message)
+            self.assertIn(hint, message)
+            self.assertNotIn(KEY, message)
+            self.assertNotIn("example.test", message)
+            self.assertLessEqual(len(message), 600)
+        self.urlopen.side_effect = urllib.error.HTTPError("", 500, "", {}, io.BytesIO(b"<html>"))
+        with self.assertRaisesRegex(ValueError, "服务端未提供错误详情"):
+            api.get_voice("S_sample123")
+
+    def test_fetch_demo_is_bounded_and_has_no_api_key(self):
+        api.save_key(KEY)
+        with self.assertRaisesRegex(ValueError, "试听音频地址不正确"):
+            api.fetch_demo("http://demo.test/audio")
+        self.urlopen.assert_not_called()
+        self.urlopen.side_effect = [io.BytesIO(b"demo"), io.BytesIO(b"x" * (20 * 1024 * 1024 + 1))]
+        self.assertEqual(api.fetch_demo("https://demo.test/audio"), b"demo")
+        request = self.urlopen.call_args.args[0]
+        self.assertEqual(request.get_method(), "GET")
+        self.assertEqual(request.header_items(), [])
+        self.assertEqual(self.urlopen.call_args.kwargs, {"timeout": 60})
+        with self.assertRaisesRegex(ValueError, "超过 20 MB"):
+            api.fetch_demo("https://demo.test/audio")
 
 
 if __name__ == "__main__":

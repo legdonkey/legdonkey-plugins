@@ -20,7 +20,7 @@ API key:环境变量 DASHSCOPE_API_KEY → 文件 ~/.dashscope_key(权限 600,�
 依赖:dashscope、ffmpeg、afplay(macOS 播放)。
 """
 import argparse, json, os, re, subprocess, sys, tempfile, time, wave
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import doubao_api as doubao
 import elevenlabs_api as eleven
@@ -352,9 +352,9 @@ def duration(path):
         return w.getnframes() / w.getframerate()
 
 
-def synth_for_model(voice, text, instr, settings, rate=1.0, pitch=1.0, volume=50):
+def synth_for_model(voice, text, instr, settings, rate=1.0, pitch=1.0, volume=50, activate=False):
     if settings["model"] == doubao.MODEL:
-        return doubao.synth(text, voice, instr, rate)
+        return doubao.synth(text, voice, instr, rate, activate=activate)
     if settings["model"] in eleven.MODELS:
         return eleven.synth(text, voice, settings["model"])
     if settings["model"] == NEXT_MODEL:
@@ -363,7 +363,8 @@ def synth_for_model(voice, text, instr, settings, rate=1.0, pitch=1.0, volume=50
 
 
 def synth_to_file(voice, text, instr, a, out_path):
-    raw = synth_for_model(voice, text, instr, a.synth_settings, a.rate, a.pitch, a.volume)
+    raw = synth_for_model(voice, text, instr, a.synth_settings, a.rate, a.pitch, a.volume,
+                          activate=getattr(a, "activate", False))
     if not raw:
         sys.exit("✗ 合成失败(411 = 音色不属于本模型;指令过长或格式异常也会失败)")
     normalize(raw, out_path)
@@ -483,7 +484,7 @@ def list_mine(target_model=MODEL):
         print(f"其它模型的音色不能用于 {target_model};不再需要可用 delete <voice_id> 释放配额。")
 
 
-def prepare_recording(path):
+def prepare_recording(path, min_seconds=5):
     """把本地录音转成 24kHz 单声道 16bit wav 并检查时长,返回临时 wav 路径。"""
     if not os.path.isfile(path):
         sys.exit(f"找不到录音文件:{path}")
@@ -494,10 +495,11 @@ def prepare_recording(path):
         os.unlink(out)
         sys.exit(f"录音转码失败(ffmpeg 无法读取 {path}):{r.stderr.strip().splitlines()[-1:]}")
     d = duration(out)
-    if not 5 <= d <= 60:
+    if not min_seconds <= d <= 60:
         os.unlink(out)
-        sys.exit(f"录音时长 {d:.1f}s,需在 5~60 秒之间(推荐 10~20 秒)")
-    if not 10 <= d <= 20:
+        hint = "(推荐 10~20 秒)" if min_seconds == 5 else ""
+        sys.exit(f"录音时长 {d:.1f}s,需在 {min_seconds}~60 秒之间{hint}")
+    if min_seconds == 5 and not 10 <= d <= 20:
         print(f"⚠ 录音时长 {d:.1f}s,推荐 10~20 秒效果最好", file=sys.stderr)
     return out
 
@@ -546,9 +548,53 @@ def clone_voice(source, prefix, lang="zh", max_seconds=10.0, denoise=False, targ
     return voice_id, False
 
 
+def doubao_clone_voice(source, name=None, speaker_id=None, lang="zh", denoise=False, demo_text=None):
+    if re.match(r"https?://", source, re.IGNORECASE):
+        sys.exit("豆包声音复刻只支持本地录音文件")
+    wav = prepare_recording(source, 10)
+    try:
+        result = doubao.clone(wav, speaker_id=speaker_id, custom_name=name, language=doubao.CLONE_LANGS[lang], denoise=denoise,
+                              demo_text=demo_text)
+    except ValueError as e:
+        sys.exit(f"✗ 复刻失败：{e}")
+    finally:
+        os.unlink(wav)
+    doubao.update_favorite(result["voice"], name or "", "add")
+    return result
+
+
+def save_doubao_demo(url, path):
+    try:
+        raw = doubao.fetch_demo(url)
+        parent = os.path.dirname(os.path.abspath(path))
+        os.makedirs(parent, exist_ok=True)
+        # 转码完成才替换目标；输出格式不依赖用户指定的扩展名。
+        with tempfile.TemporaryDirectory(dir=parent) as directory:
+            wav = os.path.join(directory, "demo.wav")
+            normalize(raw, wav)
+            os.replace(wav, path)
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+        print(f"⚠ 官方试听保存失败：{e}", file=sys.stderr)
+        return False
+    return True
+
+
 def cmd_clone(a):
+    target_model = getattr(a, "target_model", MODEL)
+    if target_model == doubao.MODEL:
+        result = doubao_clone_voice(a.source, a.name, a.speaker_id, a.lang, a.denoise, a.demo_text)
+        voice = result["voice"]
+        print(f"✅ 已创建豆包复刻音色:{voice}" if result["ready"] else f"仍在训练,稍后再试:{voice}")
+        if result["trainings_left"] is not None:
+            print(f"剩余训练次数:{result['trainings_left']}")
+        if result["demo_audio"] and a.demo_out and save_doubao_demo(result["demo_audio"], a.demo_out):
+            print(f"官方试听:{a.demo_out}")
+        if result["postpaid"]:
+            print(f"⚠ 首次合成将收取 {doubao.CLONE_FEE} 元音色槽位费并锁定音色;请先听官方试听,确认后合成时加 --activate")
+        print(f"合成时用 -v {voice}")
+        return
     voice_id, ready = clone_voice(a.source, a.prefix, a.lang, a.max_seconds, a.denoise,
-                                  target_model=getattr(a, "target_model", MODEL))
+                                  target_model=target_model)
     print(f"✅ 可用。合成时用 -v {voice_id}" if ready else f"仍未就绪,稍后用 voices --mine 查看:{voice_id}")
 
 
@@ -566,20 +612,25 @@ class LocalUI:
         self.audio, self._ids = {}, itertools.count()  # 页面并发请求时编号也不冲突
         self.workdir = tempfile.mkdtemp(prefix="bailian_ui_")
 
-    def say(self, voice, text, instruction=None, settings=None, model=None):
+    def register_audio(self, data):
+        key = str(next(self._ids))
+        self.audio[key] = data
+        return f"/audio?t={self.token}&k={key}"
+
+    def say(self, voice, text, instruction=None, settings=None, model=None, activate=False):
         """合成并暂存在内存,返回 (页面可用的音频地址, 时长秒)。"""
         import types
         key = str(next(self._ids))
         path = os.path.join(self.workdir, f"say_{key}.wav")
         if model is None and settings and settings["model"] in (NEXT_MODEL, *eleven.MODELS, doubao.MODEL):
-            raw = synth_for_model(voice, text, instruction, settings)
+            raw = synth_for_model(voice, text, instruction, settings, activate=activate)
             normalize(raw, path)
             secs = duration(path)
         else:
             use_model = model or (settings["model"] if settings and settings.get("model") in BAILIAN_VOICE_MODELS else MODEL)
             secs = synth_to_file(voice, text, instruction, types.SimpleNamespace(rate=1.0, pitch=1.0, volume=50, synth_settings={"model": use_model}), path)
-        self.audio[key] = open(path, "rb").read()
-        return f"/audio?t={self.token}&k={key}", round(secs, 2)
+        with open(path, "rb") as audio:
+            return self.register_audio(audio.read()), round(secs, 2)
 
     def serve(self, title, routes, a, page=""):
         import http.server, threading, urllib.parse, webbrowser
@@ -765,6 +816,7 @@ def cmd_ui(a):
     """本地配音工作台:「开始」(配置 API key、功能介绍)、「选音色」、「声音复刻」、「选中朗读」(仅 macOS)四栏在同一个页面。
     还没配置 key 时总是先打开「开始」页。"""
     ui = LocalUI("studio.html")
+    doubao_created = []
     created, takes, log = [], {}, {"key_saved": False, "say_installed": False, "openlogi": "", "hotkey": ""}  # takes:(音色, 句子, 指令) → (音频地址, 时长),本次会话内不重复合成
     current = load_settings()
     active_key = model_key_status(current["model"])
@@ -781,6 +833,7 @@ def cmd_ui(a):
                 "favorites": load_favorites(model) if model in BAILIAN_VOICE_MODELS else [], "sample": DEFAULT_SAMPLE,
                 "platform": sys.platform, "eleven_key": eleven.key_status(), "eleven_favorites": eleven.favorites(),
                 "doubao_key": doubao.key_status(), "doubao_favorites": doubao.favorites(), "doubao_catalog": doubao.catalog(),
+                "doubao_clones": doubao.clones(), "doubao_clone_fee": doubao.CLONE_FEE,
                 "doubao_console": doubao.KEY_CONSOLE, "read_limit_caps": READ_LIMIT_CAPS}
 
     def key(q, body, ctype):
@@ -840,10 +893,17 @@ def cmd_ui(a):
             instr = resolve_instruction((d.get("instruct") or "").strip() or None, None)
         k = (voice, text, instr, json.dumps(settings, sort_keys=True))
         cached = k in takes
+        activate = api is doubao and d.get("activate") is True
         if not cached:
-            takes[k] = ui.say(voice, text, instr, settings)
+            try:
+                takes[k] = ui.say(voice, text, instr, settings, activate=activate)
+            except doubao.ActivationRequired as e:
+                return {"error": str(e), "needs_activation": True, "fee": doubao.CLONE_FEE}
         url, secs = takes[k]
-        return {"audio": url, "duration": secs, "cached": cached}
+        result = {"audio": url, "duration": secs, "cached": cached}
+        if activate:
+            result["clones"] = doubao.clones()
+        return result
 
     def fav(q, body, ctype):
         d = json.loads(body)
@@ -861,12 +921,33 @@ def cmd_ui(a):
         save_favorites(favs, vmodel)
         return {"favorites": favs}
 
-    def clone(q, body, ctype):
-        vmodel = bailian_voice_model(load_settings())
+    def save_recording(body, ctype):
         ext = {"audio/webm": ".webm", "audio/mp4": ".m4a", "audio/ogg": ".ogg", "audio/wav": ".wav",
                "audio/mpeg": ".mp3", "audio/x-m4a": ".m4a"}.get(ctype, ".bin")
-        src = os.path.join(ui.workdir, f"recording_{len(created)}{ext}")
-        open(src, "wb").write(body)
+        with tempfile.NamedTemporaryFile(dir=ui.workdir, suffix=ext, delete=False) as src:
+            src.write(body)
+            return src.name
+
+    def doubao_clone(q, body, ctype):
+        if load_settings()["model"] != doubao.MODEL:
+            return {"error": "默认模型已在其他工作台更改，请刷新页面后重试。"}
+        src = save_recording(body, ctype)
+        result = doubao_clone_voice(src, name=q.get("name"), speaker_id=q.get("speaker_id"), denoise=q.get("denoise") == "1",
+                                    demo_text=q.get("demo_text"))
+        if result["voice"] not in doubao_created:  # 同名重训只记一次
+            doubao_created.append(result["voice"])
+        out = {key: result[key] for key in ("voice", "ready", "postpaid", "trainings_left")}
+        out.update(audio="", favorites=doubao.favorites(), clones=doubao.clones())
+        if result["demo_audio"] and save_doubao_demo(result["demo_audio"], src + ".wav"):
+            with open(src + ".wav", "rb") as demo:
+                out["audio"] = ui.register_audio(demo.read())
+        if not result["ready"]:
+            out["error"] = "音色仍在训练中,请稍后再试听"
+        return out
+
+    def clone(q, body, ctype):
+        vmodel = bailian_voice_model(load_settings())
+        src = save_recording(body, ctype)
         voice_id, ready = clone_voice(src, q.get("prefix", ""), denoise=q.get("denoise") == "1", target_model=vmodel)
         created.append(voice_id)
         if not ready:
@@ -961,6 +1042,7 @@ def cmd_ui(a):
                           ("GET", "/mine"): mine, ("GET", "/eleven-voices"): eleven_voices,
                           ("POST", "/eleven-key"): eleven_key, ("POST", "/eleven-fav"): eleven_fav,
                           ("POST", "/doubao-key"): doubao_key, ("POST", "/doubao-fav"): doubao_fav,
+                          ("POST", "/doubao-clone"): doubao_clone,
                           ("POST", "/say"): say, ("POST", "/fav"): fav, ("POST", "/clone"): clone,
                           ("POST", "/delete"): delete}, a, page)
     current = load_settings()
@@ -972,6 +1054,8 @@ def cmd_ui(a):
     if current["model"] in BAILIAN_VOICE_MODELS:
         current_created = [v for v in created if v.startswith(current["model"] + "-")]
         print("本次创建的音色:" + (" ".join(current_created) if current_created else "无"))
+    elif current["model"] == doubao.MODEL:
+        print("本次创建的豆包复刻音色:" + (" ".join(doubao_created) or "无"))
     print(f"本次试听 {len({k[0] for k in takes})} 个音色,合成 {len(takes)} 次")
     if log["say_installed"] or log["openlogi"] or log["hotkey"]:
         hk = hotkey_status()
@@ -1042,6 +1126,12 @@ def validate_synthesis(voice, text, instr, a):
         sys.exit("Next 使用工作台声音描述，不支持 -v 或 @voice")
     if len(text) > READ_LIMIT_CAPS[model]:
         sys.exit(f"{model} 单段正文不能超过 {READ_LIMIT_CAPS[model]} 字符；请自行拆段，不会自动截断")
+    if model == doubao.MODEL and not getattr(a, "activate", False):
+        try:
+            if doubao.needs_activation(voice):
+                raise doubao.ActivationRequired(voice)
+        except ValueError as e:
+            sys.exit(str(e))
 
 
 def cmd_preview(a):
@@ -1049,6 +1139,10 @@ def cmd_preview(a):
     validate_synthesis(a.voice, text, a.instruct, a)
     instr = resolve_instruction(a.instruct, a.emotion)
     out = a.out or os.path.join(tempfile.gettempdir(), f"preview_{a.voice}.wav")
+    if not a.out and a.synth_settings["model"] == doubao.MODEL and len(os.path.basename(out)) > 255:
+        import hashlib
+        digest = hashlib.sha256(a.voice.encode()).hexdigest()
+        out = os.path.join(tempfile.gettempdir(), f"preview_{digest}.wav")
     print(f"🎙 {describe(a.voice, a.synth_settings['model'])}  | 指令:{instr or '无'}")
     print(f"✅ {out}  ({synth_to_file(a.voice, text, instr, a, out):.2f}s)")
     if sys.platform == "darwin":
@@ -1311,6 +1405,11 @@ def speak_segments(parts, voice, instr, a):
     def job(i):
         try:
             raw = synth_for_model(voice, parts[i], instr, a.synth_settings, a.rate, a.pitch, a.volume)
+        except doubao.ActivationRequired as e:
+            say_log(str(e))
+            if a.clipboard:
+                notify(str(e))
+            sys.exit(str(e))
         except Exception as e:
             if a.synth_settings["model"] in BAILIAN_VOICE_MODELS:
                 raise
@@ -1733,8 +1832,7 @@ def cmd_say(a):
         raise
     parts = [text]
     os.makedirs(os.path.dirname(SAY_LOG), exist_ok=True)
-    with open(SAY_LOG, "a", encoding="utf-8") as log:
-        sys.stdout = sys.stderr = log  # 后台运行时输出写进日志
+    with open(SAY_LOG, "a", encoding="utf-8") as log, redirect_stdout(log), redirect_stderr(log):
         print(f"\n--- {time.strftime('%F %T')} {model} {describe(a.voice, model)} {len(text)} 字,分 {len(parts)} 段 "
               f"{[len(p) for p in parts]}:{text[:40]}", flush=True)
         speak_segments(parts, a.voice, instr, a)
@@ -1742,13 +1840,16 @@ def cmd_say(a):
 
 # ---------- CLI ----------
 
-def add_synth_opts(sp):
+def add_synth_opts(sp, allow_activation=True):
     sp.add_argument("-v", "--voice", help=f"音色(默认:收藏的第 1 个,收藏为空时用当前模型的内置默认音色;复刻音色填 voice_id)")
     sp.add_argument("--instruct", help="自然语言指令(≤100 字符,汉字计 2)")
     sp.add_argument("--emotion", choices=list(EMOTION_ZH), help="情感快捷方式(未给 --instruct 时生效)")
     sp.add_argument("--rate", type=float, default=1.0, help="语速 0.5-2.0")
     sp.add_argument("--pitch", type=float, default=1.0, help="音调 0.5-2.0")
     sp.add_argument("--volume", type=int, default=50, help="音量 0-100")
+    if allow_activation:
+        sp.add_argument("--activate", action="store_true",
+                        help=f"确认激活豆包后付费复刻音色:首次合成收取 {doubao.CLONE_FEE} 元音色槽位费并锁定音色")
 
 
 def main():
@@ -1779,11 +1880,15 @@ def main():
 
     sp = sub.add_parser("clone", help="用本地录音或公网 URL 复刻音色")
     sp.add_argument("source", help="本地录音路径(m4a/mp3/wav 等,自动转码上传)或公网 http(s) URL")
-    sp.add_argument("--prefix", required=True, help="音色名前缀(字母数字,≤10 字符,自动转小写)")
+    sp.add_argument("--prefix", help="百炼音色名前缀(字母数字,≤10 字符,自动转小写)")
+    sp.add_argument("--name", help="豆包自定义名称（后付费音色）")
+    sp.add_argument("--speaker-id", help="豆包已购买的音色 ID（预付费槽位）")
+    sp.add_argument("--demo-out", help="豆包官方试听音频的 WAV 保存路径")
+    sp.add_argument("--demo-text", help="豆包官方试听要念的台词(不填用官方默认)")
     sp.add_argument("--lang", choices=CLONE_LANGS, default="zh", help="录音语种(默认 zh)")
     sp.add_argument("--max-seconds", type=float, default=10.0, dest="max_seconds", help="参考音频最大时长 3-30 秒")
     sp.add_argument("--denoise", action="store_true", help="开启降噪/增强(录音有底噪时用)")
-    sp.add_argument("--model", choices=list(BAILIAN_VOICE_MODELS), help="指定百炼音色模型(默认仅跟随工作台的 Flash/Plus;Next/Eleven/豆包 须显式指定)")
+    sp.add_argument("--model", choices=(*BAILIAN_VOICE_MODELS, doubao.MODEL), help="指定复刻模型(默认跟随工作台的 Flash/Plus/豆包)")
     sp.set_defaults(func=cmd_clone)
 
     sp = sub.add_parser("delete", help="删除一个复刻音色")
@@ -1810,7 +1915,7 @@ def main():
         sp.set_defaults(func=cmd_ui)
 
     sp = sub.add_parser("say", help="朗读选中文本(macOS,配合鼠标按键或快捷键;整段合成后播放)")
-    add_synth_opts(sp)
+    add_synth_opts(sp, allow_activation=False)
     sp.add_argument("--text", help="要朗读的文本(默认从 stdin 读)")
     sp.add_argument("--max", type=int, help="覆盖当前模型的朗读字数配置(未配置时 1500,超出优先在句末截断)")
     mode = sp.add_mutually_exclusive_group()
@@ -1835,10 +1940,18 @@ def main():
         print(f"使用模型:{a.synth_settings['model']}", file=sys.stderr)
     if a.cmd in ("clone", "voices", "fav"):
         a.target_model = a.model or load_settings()["model"]
-        if a.target_model not in BAILIAN_VOICE_MODELS:
+        if a.cmd == "clone" and a.target_model == doubao.MODEL:
+            if a.prefix is not None or a.max_seconds != 10.0:
+                p.error("--prefix 和 --max-seconds 只用于百炼")
+            if bool(a.name) == bool(a.speaker_id):
+                p.error("豆包声音复刻需要 --name（后付费）或 --speaker-id（预付费）二选一")
+        elif a.target_model not in BAILIAN_VOICE_MODELS:
             cur = a.target_model
             sys.exit(f"当前默认模型 {cur} 不使用百炼音色库与声音复刻；请在工作台切换为 {MODEL} 或 {PLUS_MODEL}，或显式传 --model 指定。")
-        print(f"百炼音色管理使用:{a.target_model}", file=sys.stderr)
+        else:
+            if a.cmd == "clone" and not a.prefix:
+                p.error("clone 需要 --prefix")
+            print(f"百炼音色管理使用:{a.target_model}", file=sys.stderr)
     a.explicit_voice = bool(getattr(a, "voice", None))
     if getattr(a, "voice", "") is None and not (getattr(a, "save", False) or getattr(a, "install", False)):
         if a.synth_settings["model"] == doubao.MODEL:
@@ -1851,7 +1964,10 @@ def main():
         else:
             a.voice, source = default_voice(a.synth_settings["model"])
         print(f"未指定音色,使用{source}:{a.voice}", file=sys.stderr)
-    a.func(a)
+    try:
+        a.func(a)
+    except doubao.ActivationRequired as e:
+        sys.exit(str(e))
 
 
 if __name__ == "__main__":

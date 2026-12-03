@@ -28,6 +28,7 @@ class ModelTests(unittest.TestCase):
                                        (tts.eleven, "KEY_PATH", "elevenlabs.key"),
                                        (tts.eleven, "FAV_PATH", "elevenlabs-favorites.json"),
                                        (tts.doubao, "KEY_PATH", "doubao.key"),
+                                       (tts.doubao, "CLONE_PATH", "doubao-clones.json"),
                                        (tts.doubao, "FAV_PATH", "doubao-favorites.json")):
             p = patch.object(module, name, self.tmp.name + "/" + filename)
             p.start()
@@ -35,6 +36,9 @@ class ModelTests(unittest.TestCase):
         env = patch.dict(os.environ, {}, clear=True)
         env.start()
         self.addCleanup(env.stop)
+        network = patch("urllib.request.urlopen", side_effect=AssertionError("意外发起了网络请求"))
+        self.urlopen = network.start()
+        self.addCleanup(network.stop)
 
     def test_generation_dispatches_selected_model(self):
         for model in tts.READ_LIMIT_CAPS:
@@ -110,7 +114,7 @@ class ModelTests(unittest.TestCase):
                 patch("signal.signal"), patch.object(tts.subprocess, "run") as play, patch.object(tts, "normalize") as normalize, \
                 patch.object(tts.doubao, "synth", return_value=b"mp3") as synth, patch.object(sys, "stdout"), patch.object(sys, "stderr"):
             tts.main()
-        synth.assert_called_once_with("[sighs]你好", tts.doubao.DEFAULT_VOICE, "轻柔", 0.9)
+        synth.assert_called_once_with("[sighs]你好", tts.doubao.DEFAULT_VOICE, "轻柔", 0.9, activate=False)
         self.assertEqual(normalize.call_args.args[0], b"mp3")
         play.assert_called_once_with(["afplay", normalize.call_args.args[1]], pass_fds=(0,))
 
@@ -458,7 +462,12 @@ class ModelTests(unittest.TestCase):
                 for explicit in (None, tts.PLUS_MODEL, tts.MODEL):
                     argv = ["tts.py", command, *extra] + (["--model", explicit] if explicit else [])
                     with self.subTest(command=command, model=model, explicit=explicit), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "cmd_" + command) as handler, patch.object(sys, "argv", argv), patch.object(sys, "stderr", new=io.StringIO()) as err:
-                        if explicit is None and model not in tts.BAILIAN_VOICE_MODELS:
+                        if command == "clone" and explicit is None and model == tts.doubao.MODEL:
+                            with self.assertRaises(SystemExit):
+                                tts.main()
+                            self.assertIn("--prefix 和 --max-seconds 只用于百炼", err.getvalue())
+                            handler.assert_not_called()
+                        elif explicit is None and model not in tts.BAILIAN_VOICE_MODELS:
                             with self.assertRaisesRegex(SystemExit, "不使用百炼音色库与声音复刻") as raised:
                                 tts.main()
                             self.assertIn(model, str(raised.exception))
@@ -575,6 +584,8 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(state["doubao_favorites"], rows)
         self.assertEqual(state["doubao_console"], tts.doubao.KEY_CONSOLE)
         self.assertEqual(state["doubao_catalog"], tts.doubao.catalog())
+        self.assertEqual(state["doubao_clones"], {})
+        self.assertEqual(state["doubao_clone_fee"], 138)
         self.assertEqual(tts.describe(tts.doubao.DEFAULT_VOICE), f"团子 3.0({tts.doubao.DEFAULT_VOICE})")
         with patch.object(tts.doubao, "synth", return_value=b"mp3") as synth, \
                 patch.object(tts, "normalize", side_effect=lambda raw, path: Path(path).write_bytes(raw)), \
@@ -582,11 +593,187 @@ class ModelTests(unittest.TestCase):
             args = {"voice": tts.doubao.DEFAULT_VOICE, "text": "[happy]你好", "instruct": "温柔"}
             self.assertFalse(post("/say", **args)["cached"])
             self.assertTrue(post("/say", **args)["cached"])
-            synth.assert_called_once_with("[happy]你好", tts.doubao.DEFAULT_VOICE, "温柔", 1.0)
+            synth.assert_called_once_with("[happy]你好", tts.doubao.DEFAULT_VOICE, "温柔", 1.0, activate=False)
             self.assertFalse(post("/say", **dict(args, instruct="开心"))["cached"])
             self.assertEqual(post("/say", **dict(args, voice=tts.DEFAULT_VOICE))["error"], "Doubao-Seed-TTS-3.0 不能使用百炼音色 ID")
             self.assertEqual(synth.call_count, 2)
             bailian_check.assert_not_called()
+
+    def test_clone_cli_checks_model_specific_options(self):
+        for model, args, error in ((tts.MODEL, [], "clone 需要 --prefix"),
+                                   (tts.doubao.MODEL, [], "二选一"),
+                                   (tts.doubao.MODEL, ["--name", "My-Voice", "--speaker-id", "S_a"], "二选一"),
+                                   (tts.doubao.MODEL, ["--speaker-id", "S_a", "--prefix", "abc"], "只用于百炼"),
+                                   (tts.doubao.MODEL, ["--name", "My-Voice", "--max-seconds", "15"], "只用于百炼")):
+            with self.subTest(args=args, model=model), patch.object(sys, "argv", ["tts.py", "clone", "record.wav", *args]), \
+                    patch.object(tts, "load_settings", return_value={"model": model}), \
+                    patch.object(sys, "stderr", new=io.StringIO()) as err, self.assertRaises(SystemExit) as exc:
+                tts.main()
+            self.assertEqual(exc.exception.code, 2)
+            self.assertIn(error, err.getvalue())
+        self.urlopen.assert_not_called()
+
+    def test_clone_cli_doubao_language_favorites_and_demo(self):
+        wav = Path(self.tmp.name) / "tmp.wav"
+        wav.touch()
+        demo = str(Path(self.tmp.name) / "demo.wav")
+        result = {"voice": "S_sample", "ready": True, "status": 2, "trainings_left": 15,
+                  "demo_audio": "https://demo.test", "postpaid": True}
+        argv = ["tts.py", "clone", "record.m4a", "--model", tts.doubao.MODEL, "--name", "My-Voice",
+                "--lang", "fil", "--denoise", "--demo-out", demo]
+        with patch.object(sys, "argv", argv), patch.object(sys, "stdout", new=io.StringIO()) as out, \
+                patch.object(tts, "prepare_recording", return_value=wav) as prepare, \
+                patch.object(tts.doubao, "clone", return_value=result) as clone, \
+                patch.object(tts.doubao, "fetch_demo", return_value=b"demo"), \
+                patch.object(tts, "normalize", side_effect=lambda raw, path: Path(path).write_bytes(raw)):
+            tts.main()
+        self.assertEqual(Path(demo).read_bytes(), b"demo")
+        prepare.assert_called_once_with("record.m4a", 10)
+        clone.assert_called_once_with(wav, custom_name="My-Voice", speaker_id=None, language=13, denoise=True, demo_text=None)
+        self.assertEqual(set(tts.CLONE_LANGS), set(tts.doubao.CLONE_LANGS))
+        self.assertFalse(wav.exists())
+        self.assertEqual(tts.doubao.favorites(), [{"voice": "S_sample", "name": "My-Voice"}])
+        self.assertEqual(out.getvalue().splitlines(), ["✅ 已创建豆包复刻音色:S_sample", "剩余训练次数:15", f"官方试听:{demo}",
+                         "⚠ 首次合成将收取 138 元音色槽位费并锁定音色;请先听官方试听,确认后合成时加 --activate", "合成时用 -v S_sample"])
+        with self.assertRaisesRegex(SystemExit, "只支持本地录音文件"):
+            tts.doubao_clone_voice("https://demo.test/file", name="My-Voice")
+        wav.touch()
+        with patch.object(tts, "prepare_recording", return_value=wav), \
+                patch.object(tts.doubao, "clone", side_effect=ValueError("次数已用完")), self.assertRaisesRegex(SystemExit, "✗ 复刻失败：次数已用完"):
+            tts.doubao_clone_voice("input.wav", name="My-Voice")
+        self.assertFalse(wav.exists())
+
+    def test_gen_and_preview_require_explicit_activation(self):
+        tts.save_settings({"model": tts.doubao.MODEL})
+        voice = "My-Voice"
+        for command in ("gen", "preview"):
+            argv = ["tts.py", command, "--text", "你好", "--out", "test.wav", "-v", voice]
+            with self.subTest(command=command), patch.object(sys, "argv", argv), \
+                    patch.object(tts.doubao, "needs_activation", return_value=True), self.assertRaises(SystemExit) as exc:
+                tts.main()
+            self.assertEqual(exc.exception.code, str(tts.doubao.ActivationRequired(voice)))
+            self.urlopen.assert_not_called()
+            with patch.object(sys, "argv", argv + ["--activate"]), patch.object(tts.doubao, "needs_activation") as check, \
+                    patch.object(tts.doubao, "synth", return_value=b"mp3") as synth, patch.object(tts, "normalize"), \
+                    patch.object(tts, "duration", return_value=1), patch.object(tts.subprocess, "run"):
+                tts.main()
+            synth.assert_called_once_with("你好", voice, None, 1.0, activate=True)
+            check.assert_not_called()
+            with patch.object(sys, "argv", argv), patch.object(tts.doubao, "needs_activation", return_value=False), \
+                    patch.object(tts.doubao, "synth", side_effect=tts.doubao.ActivationRequired(voice)), \
+                    self.assertRaisesRegex(SystemExit, "首次合成将收取 138 元"):
+                tts.main()
+
+    def test_doubao_preview_supports_full_length_custom_name(self):
+        tts.save_settings({"model": tts.doubao.MODEL})
+        argv = ["tts.py", "preview", "-v", "A" * 256, "--activate"]
+        with patch.object(sys, "argv", argv), patch.object(tts.subprocess, "run"), \
+                patch.object(tts, "synth_to_file", return_value=1) as synth:
+            tts.main()
+        self.assertLessEqual(len(Path(synth.call_args.args[-1]).name), 255)
+
+    def test_prepare_recording_uses_model_duration_minimum(self):
+        source = str(Path(self.tmp.name) / "voice.wav")
+        Path(source).touch()
+        for minimum, seconds, valid, hint in ((5, 5, True, True), (10, 9.9, False, False),
+                                              (10, 10, True, False), (10, 60, True, False), (10, 60.1, False, False)):
+            with self.subTest(minimum=minimum, seconds=seconds), patch.object(tts.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                    patch.object(tts, "duration", return_value=seconds), patch.object(sys, "stderr", new=io.StringIO()) as err:
+                if valid:
+                    os.unlink(tts.prepare_recording(source, minimum))
+                else:
+                    with self.assertRaisesRegex(SystemExit, f"{minimum}~60 秒之间"):
+                        tts.prepare_recording(source, minimum)
+                self.assertEqual("推荐 10~20 秒" in err.getvalue(), hint)
+
+    def test_say_activation_exits_without_playing_or_charging(self):
+        tts.save_settings({"model": tts.doubao.MODEL})
+        tts.doubao.save_key("offline-test-key")
+        argv = ["tts.py", "say", "-v", "My-Voice", "--text", "你好"]
+        with patch.object(sys, "argv", argv), patch.object(sys, "platform", "darwin"), \
+                patch.object(tts, "SAY_DIR", self.tmp.name), patch.object(tts, "SAY_LOG", self.tmp.name + "/say.log"), \
+                patch.object(tts, "stop_previous_say"), patch.object(tts, "say_session", return_value=nullcontext(0)), \
+                patch("signal.signal"), patch.object(tts.subprocess, "run") as play, \
+                patch.object(tts.doubao, "get_voice", return_value={"status": 2}), self.assertRaisesRegex(SystemExit, "首次合成将收取 138 元"):
+            tts.main()
+        play.assert_not_called()
+        self.urlopen.assert_not_called()
+        with patch.object(sys, "argv", argv + ["--activate"]), patch.object(sys, "stderr", new=io.StringIO()) as err, self.assertRaises(SystemExit):
+            tts.main()
+        self.assertIn("unrecognized arguments: --activate", err.getvalue())
+
+    def test_script_checks_all_voices_and_passes_activation_to_each_segment(self):
+        tts.save_settings({"model": tts.doubao.MODEL})
+        script = Path(self.tmp.name) / "input.txt"
+        script.write_text("第一段\n@voice My-Voice\n第二段", encoding="utf-8")
+        out = Path(self.tmp.name) / "output"
+        argv = ["tts.py", "script", str(script), "--out-dir", str(out)]
+        with patch.object(sys, "argv", argv), patch.object(tts.doubao, "needs_activation", side_effect=[False, True]), \
+                patch.object(tts.doubao, "synth") as synth, self.assertRaisesRegex(SystemExit, "首次合成将收取 138 元"):
+            tts.main()
+        synth.assert_not_called()
+        self.assertFalse(out.exists())
+
+        def normalize(raw, path):
+            with tts.wave.open(path, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(b"\x00\x00" * 240)
+
+        with patch.object(sys, "argv", argv + ["--activate"]), patch.object(tts.doubao, "synth", return_value=b"mp3") as synth, \
+                patch.object(tts, "normalize", side_effect=normalize):
+            tts.main()
+        self.assertEqual([(c.args[1], c.kwargs) for c in synth.call_args_list],
+                         [(tts.doubao.DEFAULT_VOICE, {"activate": True}), ("My-Voice", {"activate": True})])
+
+    def test_doubao_ui_activation_requires_json_true_and_caches_only_success(self):
+        tts.save_settings({"model": tts.doubao.MODEL})
+        ui, routes = self.studio_routes()
+        voice = "My-Voice"
+        args = {"voice": voice, "text": "你好"}
+        def post(**extra):
+            return routes["POST", "/say"]({}, json.dumps(dict(args, **extra)).encode(), "")
+
+        def synth(text, voice, instr, rate, activate):
+            if not activate:
+                raise tts.doubao.ActivationRequired(voice)
+            tts.doubao.mark_activated(voice)
+            return b"audio"
+
+        with patch.object(tts.doubao, "synth", side_effect=synth) as call, patch.object(tts, "duration", return_value=1), \
+                patch.object(tts, "normalize", side_effect=lambda raw, path: Path(path).write_bytes(raw)):
+            for options in ({}, {"activate": False}, {"activate": "true"}, {"activate": 1}):
+                self.assertEqual(post(**options), {"error": str(tts.doubao.ActivationRequired(voice)), "needs_activation": True, "fee": 138})
+                self.assertFalse(ui.audio)
+            result = post(activate=True)
+            self.assertFalse(result["cached"])
+            self.assertTrue(result["clones"][voice]["activated"])
+            self.assertTrue(post()["cached"])
+            self.assertEqual(call.call_count, 5)
+
+    def test_studio_doubao_clone_uses_only_official_demo(self):
+        ui, routes = self.studio_routes()
+        clone = routes["POST", "/doubao-clone"]
+        self.assertIn("请刷新页面", clone({}, b"", "audio/wav")["error"])
+        tts.save_settings({"model": tts.doubao.MODEL})
+        result = {"voice": "S_sample", "ready": True, "status": 2, "postpaid": True,
+                  "trainings_left": 15, "demo_audio": "https://demo.test/audio"}
+        with patch.object(tts, "doubao_clone_voice", return_value=result) as create, \
+                patch.object(tts.doubao, "fetch_demo", return_value=b"demo") as fetch, \
+                patch.object(tts, "normalize", side_effect=lambda raw, path: Path(path).write_bytes(raw)), \
+                patch.object(tts.doubao, "synth") as synth:
+            data = clone({"name": "My-Voice", "denoise": "1"}, b"recording", "audio/mp4")
+            path = Path(create.call_args.args[0])
+            self.assertEqual((path.suffix, path.read_bytes()), (".m4a", b"recording"))
+            self.assertEqual(create.call_args.kwargs, {"name": "My-Voice", "speaker_id": None, "denoise": True, "demo_text": None})
+            self.assertEqual(set(data), {"voice", "ready", "postpaid", "trainings_left", "audio", "favorites", "clones"})
+            self.assertEqual(ui.audio[data["audio"].split("&k=")[1]], b"demo")
+            fetch.assert_called_once_with(result["demo_audio"])
+            fetch.side_effect = ValueError("官方试听音频下载失败")
+            result["ready"] = False
+            data = clone({"speaker_id": "S_sample"}, b"recording", "audio/wav")
+            self.assertEqual(data["audio"], "")
+            self.assertEqual(data["error"], "音色仍在训练中,请稍后再试听")
+            synth.assert_not_called()
 
     def test_ui_bailian_management_rejects_next_and_eleven_before_side_effects(self):
         ui, routes = self.studio_routes()
@@ -633,7 +820,7 @@ class ModelTests(unittest.TestCase):
                     second = routes["POST", "/say"]({}, json.dumps({"voice": tts.DEFAULT_VOICE, "text": "你好", "model": model}).encode(), "")
                 self.assertFalse(first["cached"])
                 self.assertTrue(second["cached"])
-                say.assert_called_with(tts.DEFAULT_VOICE, "你好", None, settings)
+                say.assert_called_with(tts.DEFAULT_VOICE, "你好", None, settings, activate=False)
             self.assertEqual(say.call_count, 2)
         for model in (*tts.BAILIAN_VOICE_MODELS, tts.NEXT_MODEL, *tts.eleven.MODELS):
             settings = {"model": model}
@@ -641,7 +828,7 @@ class ModelTests(unittest.TestCase):
             request = {"voice": voice, "text": "新句子", "model": model}
             with self.subTest(model=model), patch.object(tts, "load_settings", return_value=settings), patch.object(ui, "say", return_value=("/audio", 1)) as say:
                 routes["POST", "/say"]({}, json.dumps(request).encode(), "")
-                say.assert_called_once_with(voice, "新句子", None, settings)
+                say.assert_called_once_with(voice, "新句子", None, settings, activate=False)
         for model in tts.eleven.MODELS:
             for bad_voice in (tts.DEFAULT_VOICE, tts.PLUS_MODEL + "-ygd-" + "a" * 16):
                 with patch.object(tts, "load_settings", return_value={"model": model}), patch.object(ui, "say") as say:
