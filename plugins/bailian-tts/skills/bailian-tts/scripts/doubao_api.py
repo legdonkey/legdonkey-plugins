@@ -1,5 +1,6 @@
 """豆包语音合成 3.0 的密钥、音色收藏与 JSONL 流接口。"""
 import base64
+import hashlib
 import http.client
 import json
 import os
@@ -155,7 +156,18 @@ def clones():
         return {}
 
 
+def _account():
+    """当前 Key 的指纹。激活记录只对写入它的那个 Key 有效，换账号后同名音色要重新确认。"""
+    return hashlib.sha256(read_key().encode()).hexdigest()[:16]
+
+
+def _activated(record):
+    return record.get("activated") is True and record.get("account") == _account()
+
+
 def _record_clone(voice, **fields):
+    if fields.get("activated"):
+        fields["account"] = _account()
     # 工作台和命令行可同时更新；丢失 S_ 音色的记录会绕过首次扣费确认。
     path = Path(CLONE_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -241,7 +253,7 @@ def get_voice(voice, *, timeout=60):
 
 def needs_activation(voice):
     record = clones().get(voice, {})
-    if record.get("activated") is True or not (record.get("postpaid") or is_custom_name(voice)):
+    if _activated(record) or not (record.get("postpaid") or is_custom_name(voice)):
         return False
     status = get_voice(voice)["status"]
     if status == 4:
@@ -254,7 +266,7 @@ def needs_activation(voice):
 
 def mark_activated(voice):
     record = clones().get(voice, {})
-    if record.get("activated") is not True and (record.get("postpaid") or is_custom_name(voice)):
+    if not _activated(record) and (record.get("postpaid") or is_custom_name(voice)):
         _record_clone(voice, activated=True)
 
 

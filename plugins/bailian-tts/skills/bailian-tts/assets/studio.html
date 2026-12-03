@@ -1500,7 +1500,12 @@ const Doubao = (() => {
     fee: () => fee,
     say,
     // 复刻页改动了收藏或复刻记录后同步过来
-    sync(r) { if (r.favorites) favorites = r.favorites; if (r.clones) clones = r.clones; render(); },
+    sync(r) {
+      if (r.favorites) favorites = r.favorites; if (r.clones) clones = r.clones;
+      // 复刻或重训后,这个音色之前的试听不再代表它
+      if (r.voice) [...takes.keys()].filter((k) => k.startsWith(`${r.voice}\n`)).forEach((k) => takes.delete(k));
+      render();
+    },
     show(voice) { scope = "favorites"; if (voice) current = voice; render(); },
     enter() { status(); },
   };

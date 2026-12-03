@@ -936,6 +936,8 @@ def cmd_ui(a):
                                     demo_text=q.get("demo_text"))
         if result["voice"] not in doubao_created:  # 同名重训只记一次
             doubao_created.append(result["voice"])
+        for k in [k for k in takes if k[0] == result["voice"]]:  # 重训后旧试听不再代表这个音色
+            del takes[k]
         out = {key: result[key] for key in ("voice", "ready", "postpaid", "trainings_left")}
         out.update(audio="", favorites=doubao.favorites(), clones=doubao.clones())
         if result["demo_audio"] and save_doubao_demo(result["demo_audio"], src + ".wav"):

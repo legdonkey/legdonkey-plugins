@@ -261,7 +261,7 @@ class DoubaoTests(unittest.TestCase):
         self.assertTrue(api.needs_activation(voice))
         self.assertFalse(api.needs_activation(voice))
         self.assertFalse(api.needs_activation(voice))
-        self.assertEqual(api.clones()[voice], {"postpaid": True, "activated": True})
+        self.assertEqual(api.clones()[voice], {"postpaid": True, "activated": True, "account": api._account()})
         self.assertEqual(self.urlopen.call_count, 3)
         self.assertEqual(json.loads(self.urlopen.call_args.args[0].data), {"speaker_id": "custom_speaker_id", "custom_speaker_id": voice})
         api.get_voice("S_sample123")
@@ -284,10 +284,18 @@ class DoubaoTests(unittest.TestCase):
             api.synth("确认", voice, activate=True)
         self.assertFalse(api.clones()[voice]["activated"])
         self.assertEqual(api.synth("确认", voice, activate=True), b"abc")
-        self.assertEqual(api.clones()[voice], {"postpaid": True, "custom": "My-Voice_123", "activated": True})
+        self.assertEqual(api.clones()[voice], {"postpaid": True, "custom": "My-Voice_123", "activated": True,
+                                               "account": api._account()})
         self.assertEqual(api.synth("朗读", voice), b"abc")
         self.assertEqual([c.args[0].full_url.split("/")[-1] for c in self.urlopen.call_args_list],
                          ["get_voice", "streaming", "streaming", "streaming"])
+        # 换了 Key（另一个账号）后，同名音色的激活记录不再作数，要重新查询并确认
+        api.save_key(KEY + "other")
+        self.urlopen.reset_mock()
+        self.urlopen.side_effect = [self.clone_result()]
+        with self.assertRaises(api.ActivationRequired):
+            api.synth("朗读", voice)
+        self.assertEqual([c.args[0].full_url.split("/")[-1] for c in self.urlopen.call_args_list], ["get_voice"])
 
     def test_clone_http_errors_redact_details_and_keep_hints(self):
         api.save_key(KEY)
