@@ -43,7 +43,7 @@ https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
 
 ## 声音复刻
 
-- 接口:`dashscope.audio.tts_v2.VoiceEnrollmentService`(`create_voice` / `list_voices` / `query_voice` / `delete_voice`),`target_model` 为 `qwen-audio-3.1-tts-flash` 或 `qwen-audio-3.1-tts-plus`，必须与合成时一致。默认仅跟随工作台 Flash / Plus；默认为 Next / Eleven / 豆包时不显示百炼复刻步骤，CLI 未指定 `--model` 则报错，可用 `clone --model` 显式指定目标。Plus 提供抗噪能力更强的独立声音复刻，不能复用 Flash 的复刻音色，反向也不能混用。
+- 接口:`dashscope.audio.tts_v2.VoiceEnrollmentService`(`create_voice` / `list_voices` / `query_voice` / `delete_voice`),`target_model` 为 `qwen-audio-3.1-tts-flash` 或 `qwen-audio-3.1-tts-plus`，必须与合成时一致。百炼复刻跟随工作台 Flash / Plus；默认为 Next / Eleven 时不显示复刻步骤，CLI 未指定 `--model` 则报错，可用 `clone --model` 显式指定目标。默认为豆包时走豆包自己的复刻接口（见 SKILL.md 的「Doubao-Seed-TTS-3.0」），下面各条只适用于百炼。Plus 提供抗噪能力更强的独立声音复刻，不能复用 Flash 的复刻音色，反向也不能混用。
 - 录音:推荐 10~20 秒,最长 60 秒,至少 5 秒连续清晰朗读;WAV(16bit)/MP3/M4A,≥16kHz,≤10MB;单人、无背景音乐和噪音。
 - 上传:接口只接受 URL,不接受本地文件或 base64 Data URI。脚本对本地录音的处理是:ffmpeg 转码 → `dashscope.utils.oss_utils.OssUtils.upload(model="voice-enrollment")` 上传到百炼免费临时存储(48 小时有效,文件与 `voice-enrollment` 和本账号绑定)→ 得到 `oss://` 地址 → 创建音色时带请求头 `X-DashScope-OssResourceResolve: enable`。临时文件过期不影响已创建的音色。也可直接传公网可访问且无需鉴权的 http(s) URL(此时不需要该请求头)。
 - 临时存储文档:https://help.aliyun.com/zh/model-studio/get-temporary-file-url
@@ -56,8 +56,8 @@ https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
 
 - Flash 收藏：`~/.config/bailian-tts/favorites.txt`；Plus 收藏：`~/.config/bailian-tts/plus-favorites.txt`。每行一个音色，第 1 个为该模型默认音色，空收藏使用 `longanhuan_v3.1`。
 - Plus 文件不存在时，只读筛选 Flash 收藏中的 4 个旗舰系统音色作为初始收藏，不继承 Flash 复刻音色，也不创建文件。首次增删或设默认后独立落盘，不改 Flash 收藏；Plus 文件存在但为空时不再继承。
-- `voices` / `fav` / `clone` 仅跟随默认 Flash / Plus，可用 `--model` 显式指定；默认为 Next / Eleven / 豆包且未指定目标时直接报错，不会操作 Flash。文本合成仍只跟随保存的默认模型。
-- 各模型使用独立配置面板与专属界面。Next 只显示声音描述试听，不加载百炼音色目录或收藏；Eleven 和豆包各自只显示自己的 Key、音色与收藏。本地复刻页只供 Flash / Plus 使用，Next / Eleven / 豆包下显示本模型说明与切换入口，不显示 Flash 录音界面。状态与关闭汇总按当前模型展示，不夹带 Flash 收藏。
+- `voices` / `fav` 仅跟随默认 Flash / Plus，可用 `--model` 显式指定；默认为 Next / Eleven / 豆包且未指定目标时直接报错，不会操作 Flash。`clone` 另外支持豆包。文本合成仍只跟随保存的默认模型。
+- 各模型使用独立配置面板与专属界面。Next 只显示声音描述试听，不加载百炼音色目录或收藏；Eleven 和豆包各自只显示自己的 Key、音色与收藏。本地复刻页供 Flash / Plus / 豆包使用，Next / Eleven 下显示本模型说明与切换入口，不显示录音界面。状态与关闭汇总按当前模型展示，不夹带 Flash 收藏。
 
 ## 常见报错
 

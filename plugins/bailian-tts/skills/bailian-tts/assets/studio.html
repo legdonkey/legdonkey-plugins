@@ -763,6 +763,7 @@
     <div class="gate" data-gate hidden>
       <div class="verdict"><b>还差一步</b><span>复刻要把录音上传到百炼，先在「开始」里配好 API Key。</span></div>
       <a class="btn primary" href="#home">去配置 API Key</a>
+      <button class="primary compact" data-model-settings hidden>展开模型设置</button>
     </div>
     <div data-gated>
     <!-- 1 录音 -->
@@ -826,8 +827,19 @@
         </div>
         <div class="block">
           <h3>给这个声音起个名字</h3>
-          <label class="field"><span>英文字母或数字，1～10 位，会出现在音色编号里（例如 ygd）</span>
+          <label class="field" id="cBailianName"><span>英文字母或数字，1～10 位，会出现在音色编号里（例如 ygd）</span>
             <input type="text" id="cPrefix" maxlength="10" autocomplete="off" spellcheck="false"></label>
+          <div id="cDoubaoName" hidden>
+            <div class="tabs" role="group" aria-label="音色计费方式">
+              <button class="tab" type="button" data-dmode="postpaid" aria-pressed="true">后付费 · 自己起名</button>
+              <button class="tab" type="button" data-dmode="prepaid" aria-pressed="false">预付费 · 已买音色槽位</button>
+            </div>
+            <label class="field"><span id="cDNameLabel"></span>
+              <input type="text" id="cDName" maxlength="256" autocomplete="off" spellcheck="false"></label>
+            <p class="note" id="cDCost"></p>
+            <label class="field"><span>试听台词（可不填，留空用官方默认）：训练完成后官方用你的声音念这段话<em class="count" id="cDDemoCount">0 / 150</em></span>
+              <textarea id="cDDemo" rows="2" maxlength="150" placeholder="例如：今天的会议改到下午三点，请大家提前十分钟到场。"></textarea></label>
+          </div>
           <label class="check"><input type="checkbox" id="cDenoise"> 录音里有底噪时勾选：先降噪、增强再复刻。房间安静就别勾，会损失一点音色细节。</label>
           <div class="actions" style="margin-top:18px">
             <button class="primary" id="cCloneBtn"><svg><use href="#i-send"/></svg><span>提交复刻</span></button>
@@ -846,9 +858,14 @@
           <div><h3>你的原声</h3><div class="player" id="cPOrigin"><button class="play" aria-label="播放原声"><svg><use href="#i-play"/></svg></button><div class="groove"><i></i></div><span class="time">0:00 / 0:00</span></div><audio id="cOrigin" preload="auto" hidden></audio></div>
           <div><h3>复刻出来的声音</h3><div class="player" id="cPCloned"><button class="play" aria-label="播放复刻声音"><svg><use href="#i-play"/></svg></button><div class="groove"><i></i></div><span class="time">0:00 / 0:00</span></div><audio id="cCloned" preload="auto" hidden></audio></div>
         </div>
+        <div class="block" id="cDNotice" hidden>
+          <h3 id="cDNoticeTitle"></h3>
+          <p class="hint" id="cDNoticeText"></p>
+          <div class="actions"><button id="cDRetry">换一段台词再听</button></div>
+        </div>
         <div class="block">
-          <h3>再试一句</h3>
-          <label class="field"><span>可以写 [laughing]（笑声）、[serious]（严肃）这类标签</span>
+          <h3 id="cSayTitle">再试一句</h3>
+          <label class="field"><span id="cSayHint">可以写 [laughing]（笑声）、[serious]（严肃）这类标签</span>
             <textarea id="cSayText">我们今天要讲的内容，[serious]非常重要，请大家认真听。</textarea></label>
           <div class="actions" style="margin-top:14px"><button id="cSayBtn">用这个声音读出来</button></div>
           <p class="msg" id="cTryMsg" role="status" aria-live="polite"></p>
@@ -871,7 +888,7 @@
         <div class="card-head"><b>复刻结果</b><span class="mark pass" id="cDoneMark">已设为默认</span></div>
         <div class="block">
           <p id="cDoneText"></p>
-          <p>回到对话里说「用我的声音读这段」就能用；以后在「选音色」的「我的复刻」里也能找到它。</p>
+          <p id="cDoneWhere">回到对话里说「用我的声音读这段」就能用；以后在「选音色」的「我的复刻」里也能找到它。</p>
           <p class="idrow"><span>音色编号（写脚本时用）</span><code class="vid" id="cDoneVid"></code></p>
         </div>
         <div class="block">
@@ -1046,27 +1063,28 @@ function setKey(k) {
   const was = S.key.configured;
   S.key = k;
   const eleven = isEleven(S.settings.model), doubao = isDoubao(S.settings.model), bailian = isBailianVoice(S.settings.model);
+  const cloneable = bailian || doubao;  // 这两类模型有本页的声音复刻
   document.querySelectorAll("[data-gate]").forEach((el) => {
-    el.hidden = currentKey().configured || (!!el.closest("#pg-clone") && !bailian);
-    if ((eleven || doubao) && !el.closest("#pg-clone")) {
+    el.hidden = currentKey().configured || (!!el.closest("#pg-clone") && !cloneable);
+    if (eleven || doubao) {
       el.querySelector(".verdict span").textContent = `请先在顶部模型设置中保存 ${doubao ? "豆包语音" : "ElevenLabs"} API Key。`;
       el.querySelector("a").hidden = true;
       el.querySelector("[data-model-settings]").hidden = false;
     }
   });
   document.querySelectorAll("[data-gated]").forEach((el) => {
-    el.hidden = !currentKey().configured || (!!el.closest("#pg-clone") && !bailian) || (el.id === "flashStudio" && (eleven || doubao));
+    el.hidden = !currentKey().configured || (!!el.closest("#pg-clone") && !cloneable) || (el.id === "flashStudio" && (eleven || doubao));
   });
   $("eStudio").hidden = !eleven || !S.elevenKey.configured;
   $("dStudio").hidden = !doubao || !S.doubaoKey.configured;
-  $("cModelGate").hidden = bailian;
+  $("cModelGate").hidden = cloneable;
   Home.renderKey();
   if (bailian && k.configured && !was) Voices.loadMine();
 }
 function barInfo() {
   const el = $("barInfo");
   if (S.page === "voices" && !S.settings.model.endsWith("-next")) el.innerHTML = `已收藏 <b>${isEleven(S.settings.model) ? Eleven.count() : isDoubao(S.settings.model) ? Doubao.count() : S.favorites.length}</b>`;
-  else if (S.page === "clone" && isBailianVoice(S.settings.model) && S.key.configured) el.innerHTML = `<b>0${Clone.stepNo()}</b> / 04`;
+  else if (S.page === "clone" && (isBailianVoice(S.settings.model) || isDoubao(S.settings.model)) && currentKey().configured) el.innerHTML = `<b>0${Clone.stepNo()}</b> / 04`;
   else el.textContent = "";
 }
 
@@ -1330,7 +1348,20 @@ const Eleven = (() => {
 
 // ================= 豆包语音：独立密钥、预置音色快照与收藏 =================
 const Doubao = (() => {
-  let key = {}, favorites = [], catalog = [], scope = "all", current = "", loading = false;
+  let key = {}, favorites = [], catalog = [], clones = {}, fee = 138, scope = "all", current = "", loading = false;
+  // 本机记录的后付费复刻音色,激活前第一次合成会收音色槽位费
+  const pending = (voice) => !!clones[voice]?.postpaid && !clones[voice].activated;
+  // 合成一句。未激活的后付费复刻音色由后端拦下,这里让用户确认后才带 activate 重发
+  async function say(body) {
+    let r = await post("/say", { ...body, model: S.settings.model }).catch(offline);
+    if (r.needs_activation) {
+      if (!confirm(`这是还没激活的后付费复刻音色。\n\n继续合成将收取 ${r.fee} 元音色槽位费，并锁定这个音色，之后不能再重新训练。\n请先听过官方试听，确认效果满意。\n\n确认激活并合成？`))
+        return { error: "已取消：没有发起合成，也没有扣费。" };
+      r = await post("/say", { ...body, model: S.settings.model, activate: true }).catch(offline);
+    }
+    if (r.clones) clones = r.clones;
+    return r;
+  }
   const takes = new Map(), audio = $("dAudio");
   const favIndex = (id) => favorites.findIndex((f) => f.voice === id);
   // 收藏里不在快照中的 ID（如账号里的复刻音色）也列出来
@@ -1364,7 +1395,8 @@ const Doubao = (() => {
     const v = rows().find((v) => v.voice === current), i = favIndex(current);
     $("dName").textContent = v ? v.name : "请选择音色";
     $("dFacts").textContent = v ? [v.language, v.gender && `${v.gender}声`, v.scenes.join("、")].filter(Boolean).join(" · ") : "先在左侧选择音色。";
-    $("dLabels").textContent = v?.labels.length ? `官方标签：${v.labels.join("、")}` : "";
+    $("dLabels").textContent = pending(current) ? `后付费复刻音色，尚未激活：第一次合成会先让你确认，确认后收取 ${fee} 元音色槽位费并锁定音色。`
+      : v?.labels.length ? `官方标签：${v.labels.join("、")}` : "";
     $("dId").textContent = current;
     $("dFavStatus").className = `mark ${i === 0 ? "pass" : "na"}`;
     $("dFavStatus").textContent = i === 0 ? "默认音色 · 鼠标朗读使用此声音" : i > 0 ? `收藏第 ${i + 1} 位` : "尚未收藏";
@@ -1445,9 +1477,9 @@ const Doubao = (() => {
     let r = takes.get(cacheKey);
     if (!r) {
       loading = true; $("dListen").disabled = true; busy($("dMsg"), "Doubao-Seed-TTS-3.0 正在生成，完成后播放…");
-      r = await post("/say", { voice, text, instruct, model: S.settings.model }).catch(offline);
+      r = await say({ voice, text, instruct });
       loading = false; $("dListen").disabled = false;
-      if (!r.audio) { msg($("dMsg"), r.error || "合成失败", "err"); return; }
+      if (!r.audio) { msg($("dMsg"), r.error || "合成失败", "err"); status(); return; }
       takes.set(cacheKey, r);
     }
     if (cacheKey !== takeKey(current)) return;
@@ -1456,6 +1488,7 @@ const Doubao = (() => {
   return {
     init(d) {
       key = d.doubao_key; favorites = d.doubao_favorites; catalog = d.doubao_catalog;
+      clones = d.doubao_clones || {}; fee = d.doubao_clone_fee || fee;
       $("doubaoConsole").href = d.doubao_console;
       $("dSnapshot").textContent = `清单是官方音色列表的快照，共 ${catalog.length} 个预置音色；中文音色也能读英文。本页没有官方样音，试听按字符计费。`;
       scope = favorites.length ? "favorites" : "all";
@@ -1464,6 +1497,16 @@ const Doubao = (() => {
     },
     count: () => favorites.length,
     favorites: () => favorites,
+    fee: () => fee,
+    say,
+    // 复刻页改动了收藏或复刻记录后同步过来
+    sync(r) {
+      if (r.favorites) favorites = r.favorites; if (r.clones) clones = r.clones;
+      // 复刻或重训后,这个音色之前的试听不再代表它
+      if (r.voice) [...takes.keys()].filter((k) => k.startsWith(`${r.voice}\n`)).forEach((k) => takes.delete(k));
+      render();
+    },
+    show(voice) { scope = "favorites"; if (voice) current = voice; render(); },
     enter() { status(); },
   };
 })();
@@ -1769,6 +1812,25 @@ const Clone = (() => {
   const api = (path, opts = {}) => fetch(`${path}?t=${token}${opts.query || ""}`, { method: "POST", ...opts }).then((r) => r.json());
   const STEPS = { read: 1, grade: 2, listen: 3, done: 4 };
   let step = "read", blob = null, voiceId = null;
+  // 豆包:dMode 是计费方式,dResult 是 /doubao-clone 的返回
+  const doubao = () => isDoubao(S.settings.model);
+  let dMode = "postpaid", dResult = null;
+  // 只查基本形状;官方保留的前后缀由后端校验并给出说明
+  const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{6,254}[A-Za-z0-9]$/;
+  function setDMode(mode) {
+    dMode = mode;
+    document.querySelectorAll("[data-dmode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.dmode === mode));
+    const postpaid = mode === "postpaid";
+    $("cDNameLabel").textContent = postpaid ? "字母开头、字母或数字结尾，至少 8 位，可用下划线和连字符（例如 MyVoice_01）" : "在豆包语音控制台「音色库」里复制已购买的音色 ID（例如 S_xxxxxxxx）";
+    $("cDName").placeholder = postpaid ? "自定义名称" : "音色 ID";
+    $("cDCost").textContent = postpaid
+      ? `提交和官方试听不收音色费。之后第一次用它合成时收取 ${Doubao.fee()} 元音色槽位费，并锁定音色、不能再重新训练；7 天内没有正式合成，系统会删除它。使用前需在控制台开通「声音复刻 2.0」和「后付费音色」。`
+      : "音色槽位费在购买时已付，这里合成不再收音色费。每个音色最多训练 15 次，新的训练会覆盖上一次。使用前需在控制台开通「声音复刻 2.0」。";
+  }
+  document.querySelectorAll("[data-dmode]").forEach((b) => b.addEventListener("click", () => setDMode(b.dataset.dmode)));
+  $("cDDemo").addEventListener("input", () => { $("cDDemoCount").textContent = `${[...$("cDDemo").value].length} / 150`; });
+  // 回到质检页:录音和名字都还在,改了试听台词再提交就是用同一段录音重新训练
+  $("cDRetry").addEventListener("click", () => { go("grade"); msg($("cCloneMsg"), "改好上面的“试听台词”后再点“提交复刻”：会用同一段录音重新训练，并念新的台词。", "warn"); $("cDDemo").focus(); });
 
   function go(name) {
     step = name;
@@ -1787,9 +1849,10 @@ const Clone = (() => {
   }
   function grade(secs, fromFile) {
     const out = [];
-    const durKind = secs < 5 || secs > 60 ? "fail" : secs < 10 || secs > 20 ? "warn" : "pass";
+    const min = doubao() ? 10 : 5;  // 豆包要求 10～60 秒
+    const durKind = secs < min || secs > 60 ? "fail" : !doubao() && (secs < 10 || secs > 20) ? "warn" : "pass";
     out.push({ kind: durKind, html: row("时长", `${secs.toFixed(1)} 秒`, durKind,
-      durKind === "fail" ? (secs < 5 ? "至少需要 5 秒。" : "超过 60 秒上限，请读短一点。") : durKind === "warn" ? "可以用，10～20 秒效果最好。" : "") });
+      durKind === "fail" ? (secs < min ? `至少需要 ${min} 秒。` : "超过 60 秒上限，请读短一点。") : durKind === "warn" ? "可以用，10～20 秒效果最好。" : "") });
     if (fromFile || !frames.length) {
       out.push({ kind: "na", html: row("音量", "—", "na", "选择的是已有文件，提交后由服务端检查。") });
       out.push({ kind: "na", html: row("破音", "—", "na", "") });
@@ -1805,7 +1868,7 @@ const Clone = (() => {
     $("cRows").innerHTML = out.map((o) => o.html).join("");
     const kinds = out.map((o) => o.kind);
     const v = $("cVerdict");
-    if (durKind === "fail") { v.className = "verdict fail"; $("cVerdictWord").textContent = "需要重录"; $("cVerdictText").textContent = "时长不在 5～60 秒之间，无法提交。"; }
+    if (durKind === "fail") { v.className = "verdict fail"; $("cVerdictWord").textContent = "需要重录"; $("cVerdictText").textContent = `时长不在 ${min}～60 秒之间，无法提交。`; }
     else if (kinds.includes("fail")) { v.className = "verdict fail"; $("cVerdictWord").textContent = "建议重录"; $("cVerdictText").textContent = "带着这些问题复刻，声音会不干净。仍可以提交，但不推荐。"; }
     else if (kinds.includes("warn")) { v.className = "verdict warn"; $("cVerdictWord").textContent = "可以提交"; $("cVerdictText").textContent = "回放确认没有杂音和回响就提交。"; }
     else { v.className = "verdict pass"; $("cVerdictWord").textContent = "可以提交"; $("cVerdictText").textContent = "各项都合格。回放听一遍，没问题就起名提交。"; }
@@ -1997,11 +2060,41 @@ const Clone = (() => {
     probe.onerror = () => setRecording(f, 15, f.name);
     e.target.value = "";
   });
-  function restart() { voiceId = null; blob = null; $("cFill").style.transform = "scaleX(0)"; go("read"); }
+  function restart() { voiceId = null; blob = null; dResult = null; $("cDNotice").hidden = true; $("cDRetry").hidden = false; $("cFill").style.transform = "scaleX(0)"; go("read"); }
   $("cRereadBtn").addEventListener("click", () => { $("cFill").style.transform = "scaleX(0)"; go("read"); });
 
   // ---- 复刻 ----
+  async function cloneDoubao() {
+    const name = $("cDName").value.trim(), postpaid = dMode === "postpaid";
+    if (postpaid ? !NAME_RE.test(name) : !/^[A-Za-z0-9_-]{1,100}$/.test(name)) {
+      msg($("cCloneMsg"), postpaid ? "名称须以字母开头、字母或数字结尾，至少 8 位，只含字母、数字、下划线和连字符。" : "音色 ID 只能包含字母、数字、下划线和连字符。", "err");
+      $("cDName").focus(); return;
+    }
+    $("cCloneBtn").disabled = $("cRereadBtn").disabled = true;
+    busy($("cCloneMsg"), "正在上传录音并训练，通常要 10～60 秒，请不要关闭页面…");
+    const r = await api("/doubao-clone", {
+      query: `&${postpaid ? "name" : "speaker_id"}=${encodeURIComponent(name)}&denoise=${$("cDenoise").checked ? 1 : 0}&demo_text=${encodeURIComponent($("cDDemo").value.trim())}`,
+      headers: { "Content-Type": blob.type || "application/octet-stream" }, body: blob,
+    }).catch(offline);
+    $("cCloneBtn").disabled = $("cRereadBtn").disabled = false;
+    if (!r.voice) { msg($("cCloneMsg"), r.error || "复刻失败，请稍后再试。", "err"); return; }
+    dResult = r; voiceId = r.voice; $("cDoneVid").textContent = voiceId;
+    Doubao.sync(r);
+    msg($("cCloneMsg"), ""); msg($("cTryMsg"), r.audio ? "" : r.error || "这次没有拿到官方试听音频。", r.audio ? "" : "warn");
+    if (r.audio) $("cCloned").src = r.audio; else { $("cCloned").removeAttribute("src"); $("cCloned").load(); }
+    const left = r.trainings_left == null ? "" : `这个音色还能再训练 ${r.trainings_left} 次。`;
+    $("cDNotice").hidden = false;
+    $("cDNoticeTitle").textContent = r.postpaid ? "还没有扣音色费" : "预付费音色";
+    $("cDNoticeText").textContent = r.postpaid
+      ? `上面“复刻出来的声音”是官方生成的试听。想多听几句就点“换一段台词再听”，改了试听台词重新提交，只收试听的字符费。满意再往下走：下面的“确认激活并读出来”和以后任何一次合成都会激活它，收取 ${Doubao.fee()} 元音色槽位费并锁定音色，之后不能重新训练。`
+      : `上面“复刻出来的声音”是官方生成的试听。合成不再收音色费，只按字符计费。${left}`;
+    $("cSayTitle").textContent = r.postpaid ? "激活并再试一句" : "再试一句";
+    $("cSayBtn").textContent = r.postpaid ? "确认激活并读出来" : "用这个声音读出来";
+    go("listen"); if (r.audio && S.page === "clone") $("cCloned").play().catch(() => {});
+  }
+
   $("cCloneBtn").addEventListener("click", async () => {
+    if (doubao()) return cloneDoubao();
     const prefix = $("cPrefix").value.trim();
     if (!/^[A-Za-z0-9]{1,10}$/.test(prefix)) { msg($("cCloneMsg"), "名字只能用英文字母和数字，1～10 位。", "err"); $("cPrefix").focus(); return; }
     $("cCloneBtn").disabled = $("cRereadBtn").disabled = true;
@@ -2022,8 +2115,14 @@ const Clone = (() => {
   $("cSayBtn").addEventListener("click", async () => {
     const text = $("cSayText").value.trim(); if (!text) return;
     $("cSayBtn").disabled = true; busy($("cTryMsg"), "正在合成…");
-    const r = await post("/say", { voice: voiceId, text, clone: true, model: S.settings.model }).catch(offline);
+    const r = doubao() ? await Doubao.say({ voice: voiceId, text })
+      : await post("/say", { voice: voiceId, text, clone: true, model: S.settings.model }).catch(offline);
     $("cSayBtn").disabled = false;
+    if (r.audio && doubao() && dResult?.postpaid) {
+      $("cDNoticeTitle").textContent = "音色已激活";
+      $("cDNoticeText").textContent = "音色槽位费已收取，音色已锁定。以后用它合成只按字符计费。";
+      $("cSayTitle").textContent = "再试一句"; $("cSayBtn").textContent = "用这个声音读出来"; $("cDRetry").hidden = true;
+    }
     if (r.audio) { msg($("cTryMsg"), ""); $("cCloned").src = r.audio; $("cCloned").play().catch(() => {}); }
     else msg($("cTryMsg"), r.error || "合成失败，请稍后再试。", "err");
   });
@@ -2031,23 +2130,40 @@ const Clone = (() => {
   // ---- 收尾 ----
   document.querySelectorAll("[data-fav]").forEach((b) => b.addEventListener("click", async () => {
     const isDefault = b.dataset.fav === "default";
-    const r = await post("/fav", { voice: voiceId, action: isDefault ? "default" : "add" }).catch(offline);
+    const r = await post(doubao() ? "/doubao-fav" : "/fav", { voice: voiceId, action: isDefault ? "default" : "add" }).catch(offline);
     if (r.error) { msg($("cTryMsg"), r.error, "err"); return; }
-    setFavorites(r.favorites);
+    if (doubao()) Doubao.sync(r); else setFavorites(r.favorites);
+    const place = r.favorites.findIndex((f) => (f.voice || f) === voiceId) + 1;
     $("cDoneText").textContent = isDefault
       ? "已设为默认音色：以后不指定音色时，就用你的声音合成。"
-      : `已加入收藏（第 ${r.favorites.indexOf(voiceId) + 1} 位）。默认音色仍是收藏里的第 1 个。`;
+      : `已加入收藏（第 ${place} 位）。默认音色仍是收藏里的第 1 个。`;
     $("cDoneMark").textContent = isDefault ? "已设为默认" : "已收藏";
     $("cDoneMark").className = "mark pass";
     go("done");
   }));
-  $("cSkipFav").addEventListener("click", () => {
-    $("cDoneText").textContent = "音色已经建好，没有加入收藏。以后可以在「选音色」的「我的复刻」里收藏它。";
+  $("cSkipFav").addEventListener("click", async () => {
+    if (doubao()) {  // 豆包复刻提交后已自动收藏,这里把它移出
+      const r = await post("/doubao-fav", { voice: voiceId, action: "rm" }).catch(offline);
+      if (r.error) { msg($("cTryMsg"), r.error, "err"); return; }
+      Doubao.sync(r);
+    }
+    $("cDoneText").textContent = doubao() ? "音色已经建好，没有加入收藏。以后可以在「选音色」里按音色 ID 把它加回来。"
+      : "音色已经建好，没有加入收藏。以后可以在「选音色」的「我的复刻」里收藏它。";
     $("cDoneMark").textContent = "未收藏";
     $("cDoneMark").className = "mark na";
     go("done");
   });
   $("cRedo").addEventListener("click", async () => {
+    if (doubao()) {  // 豆包没有删除接口:移出收藏后重录
+      const r = await post("/doubao-fav", { voice: voiceId, action: "rm" }).catch(offline);
+      if (r.error) { msg($("cTryMsg"), r.error, "err"); return; }
+      Doubao.sync(r);
+      const postpaid = dResult?.postpaid;
+      restart();
+      msg($("cRecMsg"), postpaid ? "已从收藏移除。没有合成过的后付费音色不收音色费，7 天后由系统删除。换个更安静的地方再录一遍，用同一个名字提交会重新训练并覆盖。"
+        : "已从收藏移除。换个更安静的地方再录一遍，用同一个音色 ID 提交即可重新训练。", "warn");
+      return;
+    }
     if (!confirm("删除这个复刻音色并重新录音？删除后不能恢复。")) return;
     const r = await post("/delete", { voice: voiceId }).catch(offline);
     if (r.error) { msg($("cTryMsg"), r.error, "err"); return; }
@@ -2057,19 +2173,27 @@ const Clone = (() => {
     msg($("cRecMsg"), "上一个音色已删除。换个更安静的地方、离麦克风近一点，再录一遍。", "warn");
   });
   $("cFinish").addEventListener("click", () => $("finish").click());
-  $("cToVoices").addEventListener("click", () => { const v = voiceId; location.hash = "#voices"; Voices.show(v); });
+  $("cToVoices").addEventListener("click", () => { const v = voiceId; location.hash = "#voices"; (doubao() ? Doubao : Voices).show(v); });
   $("cAgain").addEventListener("click", () => { restart(); msg($("cRecMsg"), ""); });
 
   return {
     init(d) {
-      const eleven = isExternal(d.model);
-      $("cPassageMeta").textContent = `${d.model === "qwen-audio-3.1-tts-plus" ? "Plus" : "Flash"} 复刻 · 建议 10～20 秒 · 先停一秒再开口`;
+      const eleven = isEleven(d.model);
+      $("cPassageMeta").textContent = isDoubao(d.model) ? "豆包复刻 · 需要 10～60 秒 · 先停一秒再开口"
+        : `${d.model === "qwen-audio-3.1-tts-plus" ? "Plus" : "Flash"} 复刻 · 建议 10～20 秒 · 先停一秒再开口`;
+      if (isDoubao(d.model)) {
+        $("cBailianName").hidden = true; $("cDoubaoName").hidden = false; setDMode("postpaid");
+        $("cDenoise").parentElement.lastChild.textContent = " 录音里有底噪时勾选：先降噪再复刻。房间安静就别勾。";
+        $("cSayHint").textContent = "可以写 [happy]、[sighs] 这类英文方括号标签";
+        $("cSayText").value = "[happy] 大家好，这是我复刻出来的声音，以后的配音就交给它了。";
+        $("cSkipFav").textContent = "不放进收藏";
+        $("cRedo").textContent = "不满意，重新录音";
+        $("cDoneWhere").textContent = "回到对话里说「用我的声音读这段」就能用；以后在「选音色」的「账号音色」分组里也能找到它。";
+      }
       $("cModelTitle").textContent = eleven ? "当前模型不在本页复刻" : "当前模型不使用声音复刻";
-      $("cModelText").textContent = isDoubao(d.model)
-        ? "本页仅支持百炼 Flash 与 Plus 的声音复刻。豆包的复刻音色请在豆包语音控制台创建，再到「选音色」按音色 ID 加入收藏，或在顶部切换为百炼 Flash / Plus。"
-        : eleven
-        ? "本页仅支持百炼 Flash 与 Plus 的声音复刻。使用 ElevenLabs 请在 ElevenLabs 控制台创建音色后前往「选音色」刷新，或在顶部切换为百炼 Flash / Plus。"
-        : "Next 直接按顶部模型设置中的文字描述生成声音，不需要录音复刻。如需复刻自己的声音，请在顶部切换为百炼 Flash 或 Plus。";
+      $("cModelText").textContent = eleven
+        ? "本页支持百炼 Flash、Plus 和豆包的声音复刻。使用 ElevenLabs 请在 ElevenLabs 控制台创建音色后前往「选音色」刷新，或在顶部切换模型。"
+        : "Next 直接按顶部模型设置中的文字描述生成声音，不需要录音复刻。如需复刻自己的声音，请在顶部切换为百炼 Flash、Plus 或豆包。";
       $("cModelVoices").hidden = !eleven;
       $("cModelSettings").classList.toggle("primary", !eleven);
     },

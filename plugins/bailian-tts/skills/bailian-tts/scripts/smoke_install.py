@@ -112,6 +112,7 @@ def verify(root, use_codex, use_claude=False):
             state = json.load(response)
         assert state["deps"]["dashscope"] and not state["key"]["configured"] and not state["eleven_key"]["configured"]
         assert not state["doubao_key"]["configured"] and state["doubao_favorites"] == []
+        assert state["doubao_clones"] == {} and state["doubao_clone_fee"] == 138
         assert len(state["doubao_catalog"]) == 69 and state["doubao_console"].startswith("https://console.volcengine.com/")
         urllib.request.urlopen(urllib.request.Request(f"{base}/done?t={token}", data=b"{}"), timeout=10).close()
         process.wait(timeout=10)
