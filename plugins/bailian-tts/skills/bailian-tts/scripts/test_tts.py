@@ -936,6 +936,44 @@ class ModelTests(unittest.TestCase):
                         bailian_key.assert_not_called()
 
 
+class UIPortTests(unittest.TestCase):
+    """工作台端口:没指定时沿用上次的,被占用时换一个。"""
+
+    def setUp(self):
+        import http.server
+        self.handler = http.server.BaseHTTPRequestHandler
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        p = patch.object(tts, "UI_PORT_PATH", self.tmp.name + "/conf/ui-port")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def bind(self, port):
+        server = tts.bind_ui(port, self.handler)
+        self.addCleanup(server.server_close)
+        return server.server_address[1]
+
+    def test_reuses_last_port_after_restart(self):
+        first = tts.bind_ui(None, self.handler)
+        port = first.server_address[1]
+        first.server_close()
+        self.assertEqual(Path(tts.UI_PORT_PATH).read_text(), str(port))
+        self.assertEqual(self.bind(None), port)
+
+    def test_falls_back_when_last_port_is_busy_or_record_is_broken(self):
+        busy = self.bind(None)
+        other = self.bind(None)
+        self.assertNotEqual(other, busy)
+        self.assertEqual(Path(tts.UI_PORT_PATH).read_text(), str(other))
+        for broken in ("", "abc", "-1", "99999"):
+            Path(tts.UI_PORT_PATH).write_text(broken)
+            self.assertGreater(self.bind(None), 0)
+
+    def test_explicit_port_is_not_recorded(self):
+        self.assertGreater(self.bind(0), 0)
+        self.assertFalse(os.path.exists(tts.UI_PORT_PATH))
+
+
 class HotkeyTests(unittest.TestCase):
     """全局快捷键小助手:只测本地判断,不编译、不碰 launchctl。"""
 
