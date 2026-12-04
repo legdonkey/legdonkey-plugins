@@ -33,6 +33,7 @@ READ_LIMIT_CAPS = {MODEL: 20000, PLUS_MODEL: 20000, NEXT_MODEL: 2800, eleven.MOD
                    eleven.TURBO_MODEL: 2000, doubao.MODEL: doubao.TEXT_LIMIT}
 DEFAULT_READ_LIMIT = 1500
 SETTINGS_PATH = os.path.expanduser("~/.config/bailian-tts/settings.json")
+UI_PORT_PATH = os.path.expanduser("~/.config/bailian-tts/ui-port")
 DEFAULT_VOICE = "longanhuan_v3.1"
 DEFAULT_SAMPLE = "这次活动的效果，真是出乎我的意料。"
 EMOTION_ZH = {"neutral": "平静", "happy": "开心", "angry": "生气", "sad": "难过",
@@ -598,6 +599,22 @@ def cmd_clone(a):
     print(f"✅ 可用。合成时用 -v {voice_id}" if ready else f"仍未就绪,稍后用 voices --mine 查看:{voice_id}")
 
 
+def bind_ui(port, handler):
+    """port 为 None 时沿用上次的端口:浏览器按地址记麦克风权限,端口不变就不用每次重新授权。"""
+    import http.server
+    server = None
+    if port is None:
+        try:
+            with open(UI_PORT_PATH, encoding="utf-8") as f:
+                server = http.server.ThreadingHTTPServer(("127.0.0.1", int(f.read())), handler)
+        except (OSError, ValueError, OverflowError):
+            pass  # 没有记录,或端口被占用(例如另一个工作台还开着)
+    server = server or http.server.ThreadingHTTPServer(("127.0.0.1", port or 0), handler)
+    if port is None:
+        eleven.atomic_write(UI_PORT_PATH, str(server.server_address[1]))
+    return server
+
+
 class LocalUI:
     """本地页面服务:只监听 127.0.0.1,每个请求须带一次性随机 token。
     routes 把 (方法, 路径) 映射到处理函数 fn(query, body, content_type),返回 dict(按 JSON 回复)。
@@ -740,7 +757,7 @@ class LocalUI:
             def do_POST(self):
                 self.handle_request("POST")
 
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+        server = bind_ui(a.port, Handler)
         url = f"http://127.0.0.1:{server.server_address[1]}/?t={self.token}" + (f"#{page}" if page else "")
         print(f"{title}已启动:{url}\n在页面上点「完成」后自动退出(或按 Ctrl-C)。", flush=True)
         if not a.no_open:
@@ -1912,7 +1929,7 @@ def main():
                              ("clone-ui", "clone", "打开工作台的「声音复刻」(ui --page clone 的别名)")]:
         sp = sub.add_parser(name, help=desc)
         sp.add_argument("--page", choices=["home", "voices", "clone", "say"], default=page, help=f"打开哪一栏(默认 {page})")
-        sp.add_argument("--port", type=int, default=0, help="监听端口(默认随机)")
+        sp.add_argument("--port", type=int, help="监听端口(默认沿用上次的端口,被占用时随机;0 为随机)")
         sp.add_argument("--no-open", action="store_true", dest="no_open", help="不自动打开浏览器")
         sp.set_defaults(func=cmd_ui)
 
