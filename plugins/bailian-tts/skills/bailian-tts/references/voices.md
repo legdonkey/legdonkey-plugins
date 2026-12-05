@@ -1,4 +1,4 @@
-# qwen-audio-3.1-tts-flash / qwen-audio-3.1-tts-plus 音色、指令与复刻
+# qwen-audio-3.1-tts-flash / qwen-audio-3.1-tts-plus 音色与复刻
 
 **权威音色列表(以它为准,不要靠探测):**
 https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
@@ -20,22 +20,9 @@ https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list
 | 精品英文 | 15 | 仅英文 | 英式/美式口音 |
 | 其他系统 | 27 | 中文 | 角色音、童声、社交陪伴、直播带货等 |
 
-## 指令(instruction)
+## 指令与文本内标签
 
-- 系统音色与复刻音色都接受**任意自然语言**,不需要固定句式。
-- 上限 100 字符:汉字(含繁体、日文汉字、韩文汉字)计 2,其它字符(标点、字母、数字、假名、谚文)计 1。
-- 写法:具体而非模糊(「低沉」「语速偏快」而不是「好听」);多维组合(性别、年龄、音调、语速、情感、用途);描述声音特质而非模仿具体人物。
-- 示例:「沉稳的中年女声,语速偏慢,适合新闻播报」「年轻活泼的女声,语速较快,语调上扬,适合介绍时尚产品」「请用河南话表达。」
-
-## 文本内标签
-
-写在待合成文本里。**控制类**标签作用于其后所有文本,直到下一个控制类标签(或长句被自动切分);**富语言类**标签在当前位置插入一段拟声,不影响前后情感。
-
-- 控制类:`[sad]` 悲伤、`[amazed]` 惊叹、`[deep and loud shouting]` 深沉大声呐喊、`[trembling]` 颤抖、`[angry]` 愤怒、`[excited]` 兴奋、`[sarcastic]` 讽刺、`[curious]` 好奇、`[like dracula]` 低沉阴森、`[bored]` 无聊、`[tired]` 疲惫、`[scornful]` 轻蔑、`[shouting]` 大喊、`[asmr]` 轻柔耳语、`[panicked]` 恐慌、`[mischievously]` 调皮、`[empathetic]` 共情、`[whispers]` 耳语、`[reluctantly]` 不情愿、`[crying]` 哭泣、`[serious]` 严肃、`[very slowly]` 非常缓慢、`[very fast]` 非常快速
-- 富语言类:`[gasp]` 倒吸一口气、`[sighing]` 叹息、`[clears throat]` 清嗓、`[giggles]` 咯咯笑、`[laughing]` 大笑、`[cough]` 咳嗽、`[snorts]` 哼声
-- 示例:`[serious]请注意安全事项。[excited]好了,现在让我们开始吧![laughing]`
-
-`script` 生成字幕时会去掉方括号标签。
+指令的写法、30 个文本内标签和脚本示例在 [expression-bailian.md](expression-bailian.md)。`script` 生成字幕时会去掉方括号标签。
 
 ## 参数
 
