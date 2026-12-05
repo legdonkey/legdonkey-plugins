@@ -322,7 +322,8 @@ def fetch_demo(url):
     return data
 
 
-def synth(text, voice, instruction=None, speed=1.0, activate=False):
+def synth(text, voice, instruction=None, speed=1.0, activate=False, pitch=0, volume=1.0):
+    """pitch 是音高偏移(-12~12 的整数),volume 是音量倍率(0.5~2.0),都是豆包接口自己的单位。"""
     check_voice(voice)
     if not text.strip() or len(text) > TEXT_LIMIT:
         raise ValueError("Doubao-Seed-TTS-3.0 每次合成限制为 10000 字符")
@@ -336,6 +337,12 @@ def synth(text, voice, instruction=None, speed=1.0, activate=False):
     speed = max(0.5, min(2.0, speed))
     if speed != 1.0:
         settings["speed"] = speed
+    pitch = max(-12, min(12, round(pitch)))
+    if pitch:
+        settings["pitch"] = pitch
+    volume = max(0.5, min(2.0, volume))
+    if volume != 1.0:
+        settings["volume"] = volume
     if instruction and instruction.strip():
         settings["instructions"] = [instruction]
     if settings:

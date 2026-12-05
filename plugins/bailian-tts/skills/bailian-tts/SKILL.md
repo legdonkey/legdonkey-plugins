@@ -1,6 +1,6 @@
 ---
 name: bailian-tts
-description: 把中文(及方言、多语种)文案合成自然语音,模型跟随工作台默认设置(百炼 qwen-audio-3.1-tts-flash / qwen-audio-3.1-tts-plus / qwen-audio-3.1-tts-next,ElevenLabs Eleven v4 / v4 Turbo,或火山引擎豆包 Doubao-Seed-TTS-3.0),不要自行切换模型;支持试听音色、单段生成 wav、按脚本批量生成并输出字幕(SRT)与拼接音轨,以及用自己的录音复刻音色(百炼 Flash / Plus、豆包各自独立复刻)。Flash / Plus 还可用自然语言指令控制语气/情感/语速/角色,并在文本里嵌入 [excited]、[laughing] 等情感与拟声标签。当用户想用阿里/百炼/Qwen-Audio/DashScope/ElevenLabs/火山引擎/豆包语音做语音合成、TTS、配音、旁白、朗读、文字转语音,给视频/PPT/课件加配音,要带情感或方言的配音,试听音色,把多段文案批量转成 wav 并对齐字幕,或复刻自己的声音时,使用本技能。不要每次现写 SDK 代码。
+description: 把中文(及方言、多语种)文案合成自然语音,模型跟随工作台默认设置(百炼 qwen-audio-3.1-tts-flash / qwen-audio-3.1-tts-plus / qwen-audio-3.1-tts-next,ElevenLabs Eleven v4 / v4 Turbo,或火山引擎豆包 Doubao-Seed-TTS-3.0),不要自行切换模型;支持试听音色、单段生成 wav、按脚本批量生成并输出字幕(SRT)与拼接音轨,以及用自己的录音复刻音色(百炼 Flash / Plus、豆包各自独立复刻)。Flash / Plus 还可用自然语言指令控制语气/情感/语速/角色,并在文本里嵌入 [excited]、[laughing] 等情感与拟声标签。当用户想用阿里/百炼/Qwen-Audio/DashScope/ElevenLabs/火山引擎/豆包语音做语音合成、TTS、配音、旁白、朗读、文字转语音,给视频/PPT/课件加配音,要带情感或方言的配音,按文案内容设计语气、标签和语速,试听音色,把多段文案批量转成 wav 并对齐字幕,或复刻自己的声音时,使用本技能。不要每次现写 SDK 代码。
 ---
 
 # 语音合成工作台（百炼 Flash / Plus / Next、Eleven v4、豆包 TTS-3.0）
@@ -49,7 +49,7 @@ python3 "$skill_dir/scripts/run.py" <子命令> ...
 - 在工作台顶部选择 Eleven v4，打开 ElevenLabs API Key 页面，由用户创建具有读取音色与语音生成权限的 Key，粘贴到本地密码输入框并点击「校验并保存 Key」。不要读取用户剪贴板或把 Key 写进对话。校验只读取账号音色，不提交合成。
 - 密钥：`ELEVENLABS_API_KEY` → `~/.config/bailian-tts/elevenlabs.key`，文件权限 600；只显示掩码，环境变量与新 Key 冲突时拒绝覆盖。
 - 点「保存模型设置」切换试听与中键朗读。刷新账号音色后可加入收藏、设为默认；收藏位于 `~/.config/bailian-tts/elevenlabs-favorites.json`，第 1 个为中键默认音色，与百炼收藏隔离。本地取消收藏不删除 ElevenLabs 账号音色。首次读取账号音色时，若本地收藏文件尚不存在，从可用账号音色中导入 Siqi Liu、Adrian、Roger；不会导入 Coco Li。
-- 使用 `mp3_44100_128` 下载后规范化为现有 24kHz 单声道 WAV，不需要新的 Python 依赖。仅使用文本内音频标签，不传百炼的 `--instruct` / `--emotion` / `--rate` / `--pitch` / `--volume` 参数。UI 试听最多 200 字；中键按当前模型的长度配置截断（初始 1500 字）、整段生成后播放，底层单次限制 2000 字符。
+- 使用 `mp3_44100_128` 下载后规范化为现有 24kHz 单声道 WAV，不需要新的 Python 依赖。仅使用文本内音频标签（写法见 [references/expression-eleven.md](references/expression-eleven.md)），不传百炼的 `--instruct` / `--emotion` / `--rate` / `--pitch` / `--volume` 参数。UI 试听最多 200 字；中键按当前模型的长度配置截断（初始 1500 字）、整段生成后播放，底层单次限制 2000 字符。
 - Eleven 选音色页与 Flash 一样采用左侧列表、右侧试听台：已有收藏时默认「已收藏」，可切换「全部」「免费套餐可试」「API 需付费」「资格待确认」，支持搜索、性别筛选、↑↓ 切换与回车试听；右侧管理收藏、默认音色、播放与重复试听，列表显示试听时长。取消收藏只影响本地收藏，不删除账号音色。资格信息标注「免费套餐可试」「API 需付费」「资格待确认」，可勾选仅显示免费套餐可试。依据官方音色元数据：非本人共享音色按 API 付费资格标注，非共享 premade 音色在无付费层级限制时标为免费套餐可试；无法确认时不标免费。`sharing.free_users_allowed` 不等同于 API 免费套餐资格。标注不替代当前账号、模型和额度校验，不提交合成探测资格；免费套餐可试仍消耗额度。
 - 音色清单分别标注主要语言（`labels.language`，不限制朗读语种）、Free API 资格和中文验证对应的 `model_id`；仅其他模型有中文验证时不当作当前 v4 / Turbo 已验证，无记录也不代表不能读中文。列表和搜索包含这些标注，详情列出验证模型；旧收藏缺少元数据时提示刷新。套餐标注不代表已读取账号套餐。
 - 正文会发送到 ElevenLabs；生成消耗该账号额度，用户确认后才提交试听。相同音色与文本在同一工作台中复用已有音频。音色费率与模型费率需按账号确认，首次导入不代表自动核验价格。
@@ -61,7 +61,7 @@ python3 "$skill_dir/scripts/run.py" <子命令> ...
 - 密钥：`DOUBAO_SPEECH_API_KEY` → `~/.config/bailian-tts/doubao.key`，文件权限 600。这是豆包语音控制台的 API Key，不是百炼 Key，也不是火山方舟的 Key。由用户在[豆包语音控制台](https://console.volcengine.com/speech/new/setting/apikeys?projectName=default)创建，粘贴到工作台顶部模型设置的密码输入框并点「保存 Key」；不要读取用户剪贴板或把 Key 写进对话。保存时只检查格式、不联网校验，第一次合成才能验证 Key 是否可用。
 - 音色：[references/doubao-voices.json](references/doubao-voices.json) 是官方[音色列表](https://docs.volcengine.com/docs/doubao-voice/voice-list-3-0-1)在 2026-12-03 的快照，共 69 个预置音色（视频配音、通用、客服、教学、有声阅读、趣味口音、陪聊），含英语、粤语、四川话等口音。只能用语音合成 3.0 的音色，2.0 / 1.0 音色和百炼音色 ID 都不能用。账号里的复刻音色可用 `-v <音色 ID>` 直接指定，或在工作台「选音色」按 ID 加入收藏。
 - 收藏：`~/.config/bailian-tts/doubao-favorites.json`，第 1 个是默认音色，与百炼、ElevenLabs 收藏隔离。没有收藏时用内置默认「团子 3.0」`multi_female_tuanzi_v3_uranus_bigtts`。
-- 控制语气：支持 `--instruct` / `--emotion` / `@instruct`（作为表达指令发送，上限同百炼的 100 字符）和 `--rate 0.5-2.0`；不支持 `--pitch` / `--volume`，给了非默认值会在合成前报错。文本内用英文方括号标签：`[happy] [sad] [angry] [whispering] [serious] [very slow] [fast]` 这类作用于其后文本，`[laughs] [sighs] [coughs] [gasps] [clears throat]` 这类在当前位置插入声音；完整 82 个标签见[官方说明](https://docs.volcengine.com/docs/doubao-voice/audio-emotion-tag-inline-best-practices)。服务端会过滤不认识的标签，不会读出来；标签写法与百炼不完全相同（如百炼的 `[laughing]` 在豆包是「边笑边说」，插入笑声用 `[laughs]`）。
+- 控制语气：支持 `--instruct` / `--emotion` / `@instruct`（作为表达指令发送，上限同百炼的 100 字符）、`--rate 0.5-2.0`、`--pitch 0.5-2.0` 和 `--volume 0-100`。音高和音量沿用百炼的取值，脚本换算成豆包的单位后发送（见 [references/expression-doubao.md](references/expression-doubao.md)）。文本内用英文方括号标签：`[happy] [sad] [angry] [whispering] [serious] [very slow] [fast]` 这类作用于其后文本，`[laughs] [sighs] [coughs] [gasps] [clears throat]` 这类在当前位置插入声音；完整 82 个标签和写法规则见 [references/expression-doubao.md](references/expression-doubao.md)。服务端会过滤不认识的标签，不会读出来；标签写法与百炼不完全相同（如百炼的 `[laughing]` 在豆包是「边笑边说」，插入笑声用 `[laughs]`）。
 - 计费：按输入字符计费，1 个汉字计 2 个字符，标点和字母各计 1 个。后付费 1.5 元/万字符，新账号的语音合成有 20,000 字符免费额度，以官方账单为准。额度用完或余额不足时接口返回 `insufficient_credits`。
 - 单段上限 10000 字符。UI 试听最多 200 字，可填指令；相同音色、文本与指令在同一工作台中复用已有音频。正文会发送到火山引擎。
 - 声音复刻：用官方[音色注册](https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-voice-cloning-register)接口，沿用同一个豆包语音 Key。录音需 10～60 秒、不超过 10 MB，只接受本地文件。音色分两种计费方式：
@@ -70,20 +70,62 @@ python3 "$skill_dir/scripts/run.py" <子命令> ...
 - 激活闸门：未激活的后付费复刻音色，`gen` / `script` / `preview` / `say` 和工作台试听都会在发请求前拦下并说明费用。工作台里由用户在确认框中点确认；命令行要加 `--activate`。**没有用户对这 138 元的明确同意，不要加 `--activate`，也不要替用户点确认。**先让用户听官方试听（工作台复刻页直接播放，命令行用 `--demo-out` 另存）。官方试听是训练时由服务端生成的，默认念官方台词；想听别的内容，在工作台填「试听台词」或命令行加 `--demo-text "..."` 重新提交，只收试听的字符费（0.0003 元/字），不触发音色费。试听音量很响，属服务端行为。`say`（选中朗读）没有这个参数，音色激活后才能用于朗读。激活状态记在 `~/.config/bailian-tts/doubao-clones.json`。
 - 复刻成功的音色会自动加入豆包收藏。豆包没有删除接口，不想用的音色从收藏移除即可。
 
-## 控制语气（百炼 Flash / Plus）
+## 控制语气：各模型能用什么
 
-- **`--instruct "自然语言"`**:原样传给模型。写具体的声音特征比写主观词有效:「沉稳的中年女声,语速偏慢,适合新闻播报」好于「好听一点」。方言也用指令:「请用重庆话表达。」(只对多语种与方言组的 4 个音色有效)。上限 100 字符,汉字计 2,超长脚本直接报错。
-- **`--emotion`**:`neutral / happy / angry / sad / surprised / fearful / disgusted`,未给 `--instruct` 时拼成「用开心的语气说话。」这类指令。
-- **文本内标签**(写在文案里):控制类标签作用于其后文本直到下一个控制标签,如 `[excited] [sad] [serious] [whispers] [curious] [very slowly] [very fast]`;富语言类标签在当前位置插入拟声,如 `[laughing] [giggles] [sighing] [gasp] [cough] [clears throat]`。完整列表见 [references/voices.md](references/voices.md)。
-- 副参数:`--rate 0.5-2.0` `--pitch 0.5-2.0` `--volume 0-100`(已自动钳制)。
+各模型能用的手段不同。**先确认默认模型，再读它对应的参考文件，只用那份文件里的写法。** 标签不能跨模型照搬：拼写不同，同一个标签的效果也可能不同。
 
-> 用户说"开心点/严肃点""像客服/像主播/讲新闻""快一点""用东北话"——直接翻译成 `--instruct` 的自然语言;需要句中插笑声、叹气、或一段内切换情绪时用文本标签。
+| 手段 | 百炼 Flash / Plus | 豆包 TTS-3.0 | Eleven v4 / Turbo | 百炼 Next |
+| --- | --- | --- | --- | --- |
+| 整段指令 `--instruct` / `@instruct` | 支持，≤100 字符 | 支持，≤100 字符 | 报错 | 报错 |
+| 预设情绪 `--emotion` | 支持 | 支持 | 报错 | 报错 |
+| 文本内标签 | 30 个固定标签 | 82 个固定标签 | 自由的英文描述 | 没有 |
+| 语速 `--rate` / `@rate` | 支持 | 支持 | 报错 | 支持 |
+| 音高 `--pitch` | 支持 | 支持，自动换算 | 报错 | 报错 |
+| 音量 `--volume` | 支持 | 支持，自动换算 | 报错 | 支持 |
+| 逐段换音色 `-v` / `@voice` | 支持 | 支持 | 支持 | 报错 |
+| 写法、清单和示例 | [expression-bailian.md](references/expression-bailian.md) | [expression-doubao.md](references/expression-doubao.md) | [expression-eleven.md](references/expression-eleven.md) | 见下文 |
+
+「报错」指给了这个参数或非默认值时，脚本在合成前退出，不会提交请求。
+
+- **整段指令**：一句自然语言，原样传给模型，汉字计 2 个字符。写具体的声音特征比写主观词有效：「沉稳的中年女声，语速偏慢，适合新闻播报」好于「好听一点」。百炼的方言也用指令：「请用重庆话表达。」只对多语种与方言组的 4 个音色有效。
+- **预设情绪**：`neutral / happy / angry / sad / surprised / fearful / disgusted`。是命令行参数，对整条命令生效；没有指令的段才用它，拼成「用开心的语气说话。」这类指令。脚本里要逐段换情绪时用 `@instruct` 或标签。
+- **文本内标签**：写在正文里的英文方括号。控制类标签改变其后文本的表达，直到下一个控制类标签；另一类在当前位置插入笑声、叹气等声音。`script` 生成字幕时会去掉方括号内容。
+- **语速**：`0.5-2.0`，默认 1.0。`--rate` 是整条命令的初始值，脚本里用 `@rate` 逐段改。
+- **音高和音量**：`--pitch 0.5-2.0`（默认 1.0）和 `--volume 0-100`（默认 50），都是命令行参数，对整条命令生效。各模型都用这一套取值，豆包由脚本换算。
+- **Next**：语气只来自工作台的「声音描述」（≤100 字），所有段落共用。官方的提示词是自然语言，没有标签语法，不要在正文里写方括号标签。要换语气时，把建议的描述写给用户，请用户在工作台修改。
+
+> 用户说"开心点/严肃点""像客服/像主播/讲新闻""快一点""用东北话"时，按上表翻译成当前模型能用的手段：支持指令的模型用 `--instruct`，Eleven 用标签，Next 请用户改声音描述。需要句中插笑声、叹气，或一段内切换情绪时用文本内标签。
+
+## 按内容设计表达
+
+用户给的文案没有标注时，不要原样送去合成，也不要每句都贴标签。按下面的步骤为当前模型设计表达。视频旁白、课件配音、有声内容这类多段文案默认这样做。用户说「照原样读」「不要加标签」时跳过。一两句的简单合成，内容没有明显情绪时也不用标注。
+
+1. **确认模型**：读 `~/.config/bailian-tts/settings.json` 的 `model`，在上表找到它能用的手段，读对应的参考文件。
+2. **定基调**：通读全文，判断内容类型（产品介绍、教程、纪录、故事、广告）、听众和音色的人设，写成一句整段指令。Eleven 没有指令，改为每段开头放一个描述性标签。Next 改为给用户一句建议的声音描述。
+3. **分段**：脚本每行是一段，也是一条字幕和一次独立的合成请求。按意群分，一段一到两句。
+4. **找出听得出来的变化**：情绪转折、要强调的结论或数字、设问和悬念、号召。只在这些位置加标记，并按范围选手段：
+   - 一段之内的局部变化用文本内标签。
+   - 连续几段的风格变化用 `@instruct`；Eleven 在每行开头重写标签。
+   - 节奏用 `@rate`：结论和重点略慢，过渡和列举略快，幅度保持在 0.9～1.1 左右。Eleven 没有语速参数，用标点和标签。
+   - 停顿用标点、分段和 `--gap`。
+5. **自查**：按下面的规则逐条检查。
+6. **确认后再合成**：把标注好的脚本给用户看，用一两句话说明基调和改动的位置。用户确认后先合成一两段请用户试听，再运行 `script` 生成全部。你听不到音频，表达是否到位由用户判断；合成按次计费，不要为了自己比较而反复提交。
+
+规则：
+
+- **不改原文。** 去掉你加的标签后，正文必须和用户给的一字不差。只可以为了停顿调整标点。
+- **克制。** 讲解类旁白以平稳为主，多数段落不需要标签。笑声、叹气、清嗓这类声音只用在口播、剧情和对话类内容里。
+- **控制类标签不跨行。** 每行是独立的请求，上一行的标签管不到下一行，需要时每行重写。`@instruct` 和 `@rate` 会一直有效，直到被改写或清除。
+- **同一句最多一个控制类标签**，表达真的变了才换下一个。
+- **标签和指令不要矛盾。** 指令定整段的基调，标签处理局部。
+- **只用参考文件里有的写法。** 不要自造标签，不要用别的模型的标签。
+- **原文自带方括号时先问用户。** 像 `[1]`、`[注]` 这样的内容会被当成标签，合成时可能被删掉，字幕里也会被去掉。请用户确认改成其它括号。
 
 ## 全局模型与命令行限制
 
 `gen` / `script` / `preview` / `say` 使用工作台保存的模型，不会自动回退到 Flash。ElevenLabs 未指定 `-v` 时使用其独立收藏的第一个音色，豆包未指定 `-v` 时使用豆包收藏的第一个音色（没有收藏时用内置默认「团子 3.0」），Next 使用工作台声音描述，不接受 `-v` / `@voice`。`voices` / `fav` / `clone` 仅跟随默认的 Flash / Plus；默认为 Next、Eleven 或豆包时直接报错，不会静默操作 Flash。`voices` / `fav` / `clone` 可用 `--model qwen-audio-3.1-tts-flash|qwen-audio-3.1-tts-plus` 显式指定管理目标，不改变默认合成模型；`delete` 按给定 ID 删除。
 
-`gen` / `script` / `preview` 不自动截断正文；Flash / Plus 单段上限均为 20000 字符，Next 单段上限 2800 字符，Eleven 单段上限 2000 字符，豆包单段上限 10000 字符。Next 不接受 `--instruct` / `--emotion` / `--pitch` / `@instruct`；Eleven 还不接受非默认 `--rate` / `--volume`；豆包接受 `--instruct` / `--emotion` / `--rate`，不接受非默认 `--pitch` / `--volume`。不兼容设置在合成前报错；脚本先校验全部段落再提交。Next 的输出时长限制仍可能导致长文不完整，先用短句验证。
+`gen` / `script` / `preview` 不自动截断正文；Flash / Plus 单段上限均为 20000 字符，Next 单段上限 2800 字符，Eleven 单段上限 2000 字符，豆包单段上限 10000 字符。Next 不接受 `--instruct` / `--emotion` / `--pitch` / `@instruct`；Eleven 还不接受非默认 `--rate` / `--volume`；豆包接受 `--instruct` / `--emotion` / `--rate` / `--pitch` / `--volume`。不兼容设置在合成前报错；脚本先校验全部段落再提交。Next 的输出时长限制仍可能导致长文不完整，先用短句验证。
 
 ## 子命令
 
@@ -106,11 +148,11 @@ python3 "$skill_dir/scripts/run.py" <子命令> ...
 ... run.py gen --emotion sad --file 文案.txt --out out.wav
 ```
 
-**script** —— 按脚本逐段生成,**做视频配音用它**。输出目录里有 `001.wav…`、拼好的 `all.wav`(段间插 `--gap` 秒静音,默认 0.3)、`subtitles.srt`(去掉标签后的文案,时间轴与 `all.wav` 一致)和 `manifest.json`(每段的音色、指令、起止时间):
+**script** —— 按脚本逐段生成,**做视频配音用它**。输出目录里有 `001.wav…`、拼好的 `all.wav`(段间插 `--gap` 秒静音,默认 0.3)、`subtitles.srt`(去掉标签后的文案,时间轴与 `all.wav` 一致)和 `manifest.json`(每段的音色、指令、语速、起止时间):
 ```bash
 ... run.py script 旁白.txt --out-dir dub/ --gap 0.4
 ```
-脚本格式:每个非空行是一段;`#` 开头为注释;`@voice <音色>`、`@instruct <指令>` 设置之后各段,`@instruct` 留空即清除。命令行的 `-v` / `--instruct` 是初始值。以下为 Flash 示例；Plus 脚本必须使用 Plus 的旗舰或复刻音色，所有段落先校验再合成。
+脚本格式:每个非空行是一段;`#` 开头为注释;`@voice <音色>`、`@instruct <指令>`、`@rate <0.5-2.0>` 设置之后各段,`@instruct` 留空即清除,`@rate` 留空即回到命令行的 `--rate`。命令行的 `-v` / `--instruct` / `--rate` 是初始值。各模型能用哪些设置见「控制语气：各模型能用什么」，不能用的会在合成前报错。以下为 Flash 示例；Plus 脚本必须使用 Plus 的旗舰或复刻音色，所有段落先校验再合成。
 ```text
 @voice xuyuyuan_v3.1
 @instruct 沉稳知性的女声，语速适中
@@ -118,6 +160,8 @@ python3 "$skill_dir/scripts/run.py" <子命令> ...
 @voice yuxiaoyun_v3.1
 @instruct 年轻活泼的女声，语速偏快
 [excited]它真的太好用了！[laughing]
+@rate 0.9
+[serious]不过有一点要提醒大家。
 ```
 
 **ui** —— **本地配音工作台,首次引导、挑音色、复刻声音、配置选中朗读都用它**。在本机启动只监听 `127.0.0.1` 的服务(每个请求带一次性 token)并自动打开浏览器,同一个页面顶栏有四栏(选中朗读仅 macOS):
@@ -187,9 +231,10 @@ echo "要读的文字" | ~/.local/bin/bailian-say
    - **Eleven v4 / Turbo**:不看 `fav`(那是百炼收藏),不传 `-v` 时用 ElevenLabs 收藏第 1 个;用户想换或要比较时,后台运行 `ui --page voices` 让用户试听并设为默认。
    - **Doubao-Seed-TTS-3.0**:不看 `fav`,不传 `-v` 时用豆包收藏第 1 个;用户想换或要比较时,后台运行 `ui --page voices` 试听并设为默认,或从 `references/doubao-voices.json` 按场景、语种挑一个用 `-v` 指定。
 2. `preview` 试听 1~2 个候选(音色 × 指令),让用户拍板。
-3. 单段用 `gen`;多段/视频用 `script`,把 `all.wav` 和 `subtitles.srt` 交给剪辑工具。
-4. 用户想在任意 App 里选中文字就朗读:后台运行 `ui --page say`,在页面上安装入口、配置鼠标按键或快捷键并试读。
-5. 用户要用自己的声音：默认 Flash / Plus / 豆包时后台运行 `ui --page clone`，等用户点「完成」后汇报结果。豆包的后付费音色首次合成收 138 元，是否激活由用户在页面上确认，不要代为决定。默认 Next / Eleven 时不显示录音步骤；先请用户在顶部切换模型，或由用户明确指定 CLI 的 `clone --model` 目标。Eleven 音色在 ElevenLabs 控制台创建后回工作台刷新。用户已给出录音文件路径时可直接用目标模型的 `clone`。复刻后在同一模型下试听和收藏，不把旧模型的复刻 ID 用于新模型。
+3. 文案没有标注时,按「按内容设计表达」为当前模型设计指令、标签和语速,把标注好的脚本给用户确认。
+4. 单段用 `gen`;多段/视频用 `script`,把 `all.wav` 和 `subtitles.srt` 交给剪辑工具。
+5. 用户想在任意 App 里选中文字就朗读:后台运行 `ui --page say`,在页面上安装入口、配置鼠标按键或快捷键并试读。
+6. 用户要用自己的声音：默认 Flash / Plus / 豆包时后台运行 `ui --page clone`，等用户点「完成」后汇报结果。豆包的后付费音色首次合成收 138 元，是否激活由用户在页面上确认，不要代为决定。默认 Next / Eleven 时不显示录音步骤；先请用户在顶部切换模型，或由用户明确指定 CLI 的 `clone --model` 目标。Eleven 音色在 ElevenLabs 控制台创建后回工作台刷新。用户已给出录音文件路径时可直接用目标模型的 `clone`。复刻后在同一模型下试听和收藏，不把旧模型的复刻 ID 用于新模型。
 
 ## 排错
 

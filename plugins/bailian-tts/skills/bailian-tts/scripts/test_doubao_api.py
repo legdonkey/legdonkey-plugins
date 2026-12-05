@@ -59,6 +59,18 @@ class DoubaoTests(unittest.TestCase):
         self.assertEqual(api.read_key(), KEY)
         self.urlopen.assert_not_called()
 
+    def test_pitch_and_volume_are_sent_only_when_changed_and_clamped(self):
+        api.save_key(KEY)
+        for kwargs, expected in (({}, None), ({"pitch": 0, "volume": 1.0}, None),
+                                 ({"pitch": 7, "volume": 1.41}, {"pitch": 7, "volume": 1.41}),
+                                 ({"pitch": -40, "volume": 9}, {"pitch": -12, "volume": 2.0}),
+                                 ({"pitch": 3.6, "volume": 0.1}, {"pitch": 4, "volume": 0.5})):
+            with self.subTest(kwargs=kwargs):
+                self.urlopen.side_effect = None
+                self.urlopen.return_value = response(AUDIO + FINAL)
+                api.synth("你好", "clone-1", **kwargs)
+                self.assertEqual(json.loads(self.urlopen.call_args.args[0].data).get("voice_settings"), expected)
+
     def test_request_and_audio_across_http_chunks(self):
         api.save_key(KEY)
         request_ids = set()

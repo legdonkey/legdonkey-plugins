@@ -353,9 +353,19 @@ def duration(path):
         return w.getnframes() / w.getframerate()
 
 
+def doubao_pitch_volume(pitch, volume):
+    """命令行沿用百炼的单位:音高是倍率 0.5~2.0,音量是 0~100。
+    豆包的音高是 -12~12 的偏移(按半音换算,一个八度 12 个半音),音量是 0.5~2.0 的倍率;两端和默认值一一对应。"""
+    import math
+    return (round(12 * math.log2(_clamp(pitch, 0.5, 2.0))),
+            round(2 ** ((_clamp(volume, 0, 100) - 50) / 50), 2))
+
+
 def synth_for_model(voice, text, instr, settings, rate=1.0, pitch=1.0, volume=50, activate=False):
     if settings["model"] == doubao.MODEL:
-        return doubao.synth(text, voice, instr, rate, activate=activate)
+        semitones, gain = doubao_pitch_volume(pitch, volume)
+        tuned = {**({"pitch": semitones} if semitones else {}), **({"volume": gain} if gain != 1.0 else {})}
+        return doubao.synth(text, voice, instr, rate, activate=activate, **tuned)
     if settings["model"] in eleven.MODELS:
         return eleven.synth(text, voice, settings["model"])
     if settings["model"] == NEXT_MODEL:
@@ -1113,11 +1123,9 @@ def read_text(a, allow_default):
     sys.exit("请用 --text \"...\" 或 --file 文件 提供文本。")
 
 
-def doubao_instruction(voice, instr, emotion, pitch, volume):
+def doubao_instruction(voice, instr, emotion):
     if is_bailian_voice(voice):
         sys.exit("Doubao-Seed-TTS-3.0 不能使用百炼音色 ID")
-    if pitch != 1.0 or volume != 50:
-        sys.exit("Doubao-Seed-TTS-3.0 不支持 --pitch / --volume，请改用 --rate、--instruct 或文本内标签")
     try:
         doubao.check_voice(voice)
     except ValueError as e:
@@ -1128,7 +1136,7 @@ def doubao_instruction(voice, instr, emotion, pitch, volume):
 def validate_synthesis(voice, text, instr, a):
     model = a.synth_settings["model"]
     if model == doubao.MODEL:
-        doubao_instruction(voice, instr, a.emotion, a.pitch, a.volume)
+        doubao_instruction(voice, instr, a.emotion)
     elif model in BAILIAN_VOICE_MODELS:
         check_voice(voice, model)
         resolve_instruction(instr, a.emotion)
@@ -1176,10 +1184,11 @@ def cmd_gen(a):
     print(f"✅ {a.out}  ({synth_to_file(a.voice, text, instr, a, a.out):.2f}s)")
 
 
-def parse_script(path, voice, instruct, model=MODEL):
+def parse_script(path, voice, instruct, model=MODEL, rate=1.0):
     """脚本格式:每个非空行是一段;`#` 开头为注释;
-    `@voice <音色>` / `@instruct <指令>` 设置之后各段的音色与指令,`@instruct` 留空即清除。"""
-    segs = []
+    `@voice <音色>` / `@instruct <指令>` / `@rate <0.5-2.0>` 设置之后各段的音色、指令与语速,
+    `@instruct` 留空即清除,`@rate` 留空即回到命令行的 --rate。"""
+    segs, default_rate = [], rate
     for n, line in enumerate(open(path, encoding="utf-8"), 1):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -1190,10 +1199,17 @@ def parse_script(path, voice, instruct, model=MODEL):
                 voice = val.strip()
             elif key == "instruct":
                 instruct = val.strip() or None
+            elif key == "rate":
+                try:
+                    rate = float(val) if val.strip() else default_rate
+                except ValueError:
+                    rate = None
+                if rate is None or not 0.5 <= rate <= 2.0:
+                    sys.exit(f"{path}:{n} @rate 须为 0.5～2.0 的数字,留空则回到命令行的 --rate:{line}")
             else:
-                sys.exit(f"{path}:{n} 未知指令行:{line}(只支持 @voice / @instruct)")
+                sys.exit(f"{path}:{n} 未知指令行:{line}(只支持 @voice / @instruct / @rate)")
             continue
-        segs.append({"line": n, "voice": voice, "instruction": instruct, "text": line})
+        segs.append({"line": n, "voice": voice, "instruction": instruct, "rate": rate, "text": line})
     if not segs:
         sys.exit(f"{path} 里没有可合成的文本行")
     for s in segs:
@@ -1209,16 +1225,18 @@ def srt_time(t):
 
 
 def cmd_script(a):
-    segs = parse_script(a.file, a.voice, a.instruct, a.synth_settings["model"])
+    segs = parse_script(a.file, a.voice, a.instruct, a.synth_settings["model"], a.rate)
+    seg_args = lambda s: argparse.Namespace(**{**vars(a), "rate": s["rate"]})  # 每段用自己的语速
     for s in segs:
-        validate_synthesis(s["voice"], s["text"], s["instruction"], a)
+        validate_synthesis(s["voice"], s["text"], s["instruction"], seg_args(s))
         s["instruction"] = resolve_instruction(s["instruction"], a.emotion)
     os.makedirs(a.out_dir, exist_ok=True)
     t, srt = 0.0, []
     for i, s in enumerate(segs, 1):
         s["file"] = f"{i:03d}.wav"
-        print(f"[{i}/{len(segs)}] {describe(s['voice'], a.synth_settings['model'])} | {s['instruction'] or '无指令'} | {s['text'][:30]}")
-        s["duration"] = round(synth_to_file(s["voice"], s["text"], s["instruction"], a,
+        speed = "" if s["rate"] == 1.0 else f" | 语速 {s['rate']:g}"
+        print(f"[{i}/{len(segs)}] {describe(s['voice'], a.synth_settings['model'])} | {s['instruction'] or '无指令'}{speed} | {s['text'][:30]}")
+        s["duration"] = round(synth_to_file(s["voice"], s["text"], s["instruction"], seg_args(s),
                                             os.path.join(a.out_dir, s["file"])), 3)
         s["start"], s["end"] = round(t, 3), round(t + s["duration"], 3)
         subtitle = TAG.sub("", s["text"]).strip()
@@ -1827,7 +1845,7 @@ def cmd_say(a):
     rate, pitch, volume = getattr(a, "rate", 1.0), getattr(a, "pitch", 1.0), getattr(a, "volume", 50)
     try:
         if model == doubao.MODEL:
-            instr = doubao_instruction(a.voice, a.instruct, a.emotion, pitch, volume)
+            instr = doubao_instruction(a.voice, a.instruct, a.emotion)
         elif model in BAILIAN_VOICE_MODELS:
             check_voice(a.voice, model)
             instr = resolve_instruction(a.instruct, a.emotion)
@@ -1864,8 +1882,8 @@ def add_synth_opts(sp, allow_activation=True):
     sp.add_argument("--instruct", help="自然语言指令(≤100 字符,汉字计 2)")
     sp.add_argument("--emotion", choices=list(EMOTION_ZH), help="情感快捷方式(未给 --instruct 时生效)")
     sp.add_argument("--rate", type=float, default=1.0, help="语速 0.5-2.0")
-    sp.add_argument("--pitch", type=float, default=1.0, help="音调 0.5-2.0")
-    sp.add_argument("--volume", type=int, default=50, help="音量 0-100")
+    sp.add_argument("--pitch", type=float, default=1.0, help="音调 0.5-2.0(豆包按半音换算成 -12~12)")
+    sp.add_argument("--volume", type=int, default=50, help="音量 0-100(豆包换算成 0.5~2.0 倍)")
     if allow_activation:
         sp.add_argument("--activate", action="store_true",
                         help=f"确认激活豆包后付费复刻音色:首次合成收取 {doubao.CLONE_FEE} 元音色槽位费并锁定音色")
@@ -1892,7 +1910,7 @@ def main():
     sp.set_defaults(func=cmd_gen)
 
     sp = sub.add_parser("script", help="按脚本逐段生成 + 字幕 + 拼接音轨"); add_synth_opts(sp)
-    sp.add_argument("file", help="脚本文件(每行一段;@voice / @instruct 切换设置)")
+    sp.add_argument("file", help="脚本文件(每行一段;@voice / @instruct / @rate 切换设置)")
     sp.add_argument("--out-dir", required=True, help="输出目录")
     sp.add_argument("--gap", type=float, default=0.3, help="段间静音秒数(默认 0.3)")
     sp.set_defaults(func=cmd_script)

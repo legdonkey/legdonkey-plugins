@@ -86,9 +86,7 @@ class ModelTests(unittest.TestCase):
                 (voice, "甲" * 10001, None, {}, "单段正文不能超过 10000 字符"),
                 (voice, "甲", "轻" * 51, {}, "指令过长"),
                 (tts.DEFAULT_VOICE, "甲", None, {}, "不能使用百炼音色 ID"),
-                (tts.PLUS_MODEL + "-clone", "甲", None, {}, "不能使用百炼音色 ID"),
-                (voice, "甲", None, {"pitch": 1.1}, "不支持 --pitch / --volume"),
-                (voice, "甲", None, {"volume": 49}, "不支持 --pitch / --volume")):
+                (tts.PLUS_MODEL + "-clone", "甲", None, {}, "不能使用百炼音色 ID")):
             with self.subTest(expected=expected, change=change), self.assertRaisesRegex(SystemExit, expected):
                 tts.validate_synthesis(vid, text, instr, SimpleNamespace(**{**vars(args), **change}))
         source = Path(self.tmp.name) / "script.txt"
@@ -491,6 +489,50 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             tts.parse_script(str(source), tts.DEFAULT_VOICE, None, tts.MODEL)
 
+    def test_doubao_pitch_and_volume_are_converted_to_its_own_units(self):
+        for pitch, volume, expected in ((1.0, 50, (0, 1.0)), (2.0, 100, (12, 2.0)), (0.5, 0, (-12, 0.5)),
+                                        (1.5, 75, (7, 1.41)), (0.8, 25, (-4, 0.71)), (9, 500, (12, 2.0)), (0.1, -5, (-12, 0.5))):
+            with self.subTest(pitch=pitch, volume=volume):
+                self.assertEqual(tts.doubao_pitch_volume(pitch, volume), expected)
+        args = SimpleNamespace(synth_settings={"model": tts.doubao.MODEL}, rate=1.0, pitch=1.5, volume=75, emotion=None)
+        tts.validate_synthesis(tts.doubao.DEFAULT_VOICE, "你好", None, args)
+        with patch.object(tts.doubao, "synth", return_value=b"mp3") as synth:
+            tts.synth_for_model(tts.doubao.DEFAULT_VOICE, "你好", None, args.synth_settings, args.rate, args.pitch, args.volume)
+        self.assertEqual(synth.call_args.kwargs, {"activate": False, "pitch": 7, "volume": 1.41})
+
+    def test_script_rate_applies_per_segment_and_is_validated_first(self):
+        source = Path(self.tmp.name) / "script.txt"
+        source.write_text("第一段\n@rate 0.9\n第二段\n@rate\n第三段", encoding="utf-8")
+        out = Path(self.tmp.name) / "dub"
+        args = SimpleNamespace(file=str(source), voice=tts.DEFAULT_VOICE, instruct=None, emotion=None, rate=1.1, pitch=1.0,
+                               volume=50, synth_settings={"model": tts.MODEL}, out_dir=str(out), gap=0.3)
+        rates = []
+
+        def fake_audio(voice, text, instr, seg_args, path):
+            rates.append(seg_args.rate)
+            with tts.wave.open(path, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(b"\x00\x00" * 240)
+            return 0.01
+
+        with patch.object(tts, "synth_to_file", side_effect=fake_audio), patch.object(sys, "stdout", new=io.StringIO()):
+            tts.cmd_script(args)
+        self.assertEqual(rates, [1.1, 0.9, 1.1])
+        self.assertEqual(args.rate, 1.1)
+        manifest = json.loads((out / "manifest.json").read_text())
+        self.assertEqual([s["rate"] for s in manifest["segments"]], [1.1, 0.9, 1.1])
+
+        for line in ("@rate 快", "@rate 3", "@rate 0.4"):
+            source.write_text("第一段\n" + line + "\n第二段", encoding="utf-8")
+            with self.subTest(line=line), self.assertRaisesRegex(SystemExit, "@rate 须为"):
+                tts.parse_script(str(source), tts.DEFAULT_VOICE, None)
+
+        source.write_text("第一段\n@rate 1.2\n第二段", encoding="utf-8")
+        args.voice, args.rate, args.synth_settings = "eleven123", 1.0, {"model": tts.eleven.MODEL}
+        with patch.object(tts, "synth_to_file") as synth, self.assertRaisesRegex(SystemExit, "不支持 --rate"):
+            tts.cmd_script(args)
+        synth.assert_not_called()
+
     def test_clone_voice_passes_target_model_to_sdk_and_cli(self):
         voice_id = tts.PLUS_MODEL + "-ygd-" + "a" * 16
         service = MagicMock()
@@ -851,7 +893,6 @@ class ModelTests(unittest.TestCase):
                             (["tts.py", "say", "--instruct", "开心", "--text", "你好"], tts.NEXT_MODEL),
                             (["tts.py", "say", "-v", plus_clone, "--text", "你好"], tts.eleven.MODEL),
                             (["tts.py", "say", "-v", plus_clone, "--text", "你好"], tts.doubao.MODEL),
-                            (["tts.py", "say", "--volume", "70", "--text", "你好"], tts.doubao.MODEL),
                             (["tts.py", "say", "--instruct", "开心", "--text", "你好"], tts.eleven.MODEL)):
             with self.subTest(argv=argv, model=model), patch.object(tts.sys, "platform", "darwin"),                     patch.object(tts, "stop_previous_say"), patch.object(tts, "load_settings", return_value={"model": model}),                     patch.object(tts.eleven, "favorites", return_value=[{"voice": "eleven123"}]),                     patch.object(tts, "speak_segments") as speak, patch.object(sys, "argv", argv):
                 with self.assertRaises(SystemExit):

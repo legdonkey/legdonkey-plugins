@@ -26,7 +26,7 @@
 | **脚本批量配音** | `script` 按脚本逐段生成，每段可切换音色和指令，输出分段 `wav`、拼接好的 `all.wav`、`subtitles.srt` 和 `manifest.json`，可直接拖进剪辑工具。 |
 | **配音工作台** | `ui` 在浏览器打开一个本地页面，顶栏四栏：**开始**介绍插件能做什么、检查运行环境，并引导创建 API Key（助手在默认浏览器打开百炼控制台的创建页、交给你操作，你复制后它读剪贴板、校验并保存，key 不出现在对话里）；**选音色**左侧清单列出 Flash 68 个系统音色或 Plus 4 个旗舰系统音色，以及本模型可用的复刻音色，右侧试听台用同一句话逐个现场合成，清单上记下每个音色这条的时长，满意的收藏、设为默认，复刻音色也能在这里删除；**选中朗读**（仅 macOS）一键安装朗读入口，选好鼠标和按键后确认即可自动改 OpenLogi 配置（先整份备份、只改这一个键），键盘快捷键一键配置（本机编译并启动后台小助手「百炼朗读助手」，向系统注册 ⌃⌥⌘S 等全局快捷键，Orca、终端里也有效；首次需开辅助功能权限，可一键移除），并能现场试读、查看朗读日志；**声音复刻**是「录音 → 质检 → 试听 → 完成」四步向导，开录后整屏只留念稿、大号计时和电平表，录完先给结论再逐项列出时长、音量、破音和波形。第一次使用时总是先落在「开始」。服务只监听 `127.0.0.1` 并校验一次性 token，页面不引用任何外部资源。 |
 | **Eleven v4 / Turbo** | 工作台支持 `eleven_v4` 与 `eleven_v4_turbo`，共用 Key 和收藏；Turbo 使用官方 TTD WebSocket 接收音频，仍收齐整段后播放，不恢复文本分段。独立保存 ElevenLabs API Key、读取账号音色和管理本地收藏；第 1 个收藏供中键朗读使用。首次从账号音色导入可用的 Siqi Liu、Adrian、Roger，百炼收藏不变。密钥由用户在密码输入框保存，权限 600，不经过对话；也支持 `ELEVENLABS_API_KEY`。先校验 Key 并保存模型设置，再由用户点击试听（消耗 ElevenLabs 额度）。 |
-| **Doubao-Seed-TTS-3.0** | 工作台支持火山引擎豆包 `doubao-seed-tts-3.0`：独立保存豆包语音 API Key（权限 600，不经过对话，也支持 `DOUBAO_SPEECH_API_KEY`），内置 69 个预置音色的官方快照，独立本地收藏，第 1 个收藏供中键朗读使用。支持表达指令、语速和文本内英文方括号标签。按字符后付费，1 个汉字计 2 个字符，新账号有免费额度。 |
+| **Doubao-Seed-TTS-3.0** | 工作台支持火山引擎豆包 `doubao-seed-tts-3.0`：独立保存豆包语音 API Key（权限 600，不经过对话，也支持 `DOUBAO_SPEECH_API_KEY`），内置 69 个预置音色的官方快照，独立本地收藏，第 1 个收藏供中键朗读使用。支持表达指令、语速、音高、音量和文本内英文方括号标签。按字符后付费，1 个汉字计 2 个字符，新账号有免费额度。 |
 | **朗读字数** | 顶部选择模型后可配置独立的朗读字数上限，初始均为 1500 字；保存后用于中键、快捷键与试读。Flash / Plus 各可设 1～20000，Next 1～2800，Eleven v4 / Turbo 各 1～2000，豆包 1～10000。CLI 的 `say --max N` 可覆盖本地值；输出时长限制不变，UI 音色试听仍最多 200 字。 |
 | **模型切换** | 工作台顶部展开「默认模型」，可保存 Flash / Plus / Next / Eleven v4 / Eleven v4 Turbo / Doubao-Seed-TTS-3.0 切换，同时用于 UI 试听及 `gen` / `script` / `preview` / `say`。Next 沿用 API Key，需配置北京业务空间 ID 与文字声音描述；不使用 Flash / Plus 收藏音色。配置保存在 `~/.config/bailian-tts/settings.json`，`SFM_WORKSPACE_ID` 环境变量优先。普通场景音频最长 120 秒，长文可能无法完整朗读，建议先试短句。各模型有独立配置面板与专属界面：Flash / Plus 管理对应音色与复刻；Next 仅显示声音描述试听；Eleven 仅显示 ElevenLabs Key 与音色，不受百炼 Key 限制。Next / Eleven 的复刻栏只显示本模型说明与切换入口，不显示 Flash 录音界面。 |
 | **选中即朗读** | `say`（仅 macOS）：在任意 App 里选中文字，按一下鼠标按键或快捷键就用收藏的默认音色读出来。自动去掉代码块和 Markdown 符号，按当前模型的字数配置截断（初始 1500 字）；整段一次合成，完成后播放；再按一次立即停止。`say --install` 生成 `~/.local/bin/bailian-say` 入口，并打印 OpenLogi 鼠标按键和键盘快捷键的配置方法。 |
@@ -79,11 +79,11 @@ API key 读取顺序是环境变量 `DASHSCOPE_API_KEY`，然后是 `~/.dashscop
 0. 第一次用时会先打开配音工作台的「开始」页，按页面和助手的引导创建并保存 API Key；
 1. 说一句「帮我选个音色」，会打开工作台的「选音色」，在浏览器里用同一句话逐个试听，满意的收藏或设为默认（之后不指定音色就默认用收藏的第 1 个）；也可以用 `voices --gender 女 --scene 新闻播报` 之类的条件在命令行缩小范围、`fav add` 收藏；
 2. 用 `preview` 试听 1 到 2 个候选，确定音色和指令；
-3. 单段用 `gen`；多段旁白写成脚本交给 `script`，拿到 `all.wav` 和 `subtitles.srt`；
+3. 单段用 `gen`；多段旁白写成脚本交给 `script`，拿到 `all.wav` 和 `subtitles.srt`。文案没有标注时，模型会按当前默认模型能用的手段为它设计指令、文本内标签和语速，把标注好的脚本给你确认后再合成；说「照原样读」可以跳过；
 4. 想在任意 App 里选中文字就读出来：说一句「帮我配置选中朗读」，会打开工作台的「选中朗读」，在页面上装好入口、配好鼠标按键（OpenLogi 可确认后自动写入）或快捷键，并当场试读；
 5. 想用自己的声音：说一句「复刻我的声音」，会打开工作台的「声音复刻」，在浏览器里录音、试听、收藏一次走完；已有录音文件也可以直接交给 `clone`。
 
-Flash 脚本格式示例（每行一段，`@voice` / `@instruct` 切换之后各段的设置；Plus 必须换为其旗舰或复刻音色）：
+Flash 脚本格式示例（每行一段，`@voice` / `@instruct` / `@rate` 切换之后各段的设置；Plus 必须换为其旗舰或复刻音色）：
 
 ```text
 @voice xuyuyuan_v3.1
@@ -92,7 +92,11 @@ Flash 脚本格式示例（每行一段，`@voice` / `@instruct` 切换之后各
 @voice yuxiaoyun_v3.1
 @instruct 年轻活泼的女声，语速偏快
 [excited]它真的太好用了！[laughing]
+@rate 0.9
+[serious]不过有一点要提醒大家。
 ```
+
+各模型能用的手段不同：Flash / Plus 和豆包支持指令、标签和语速，标签各有自己的清单；Eleven v4 只用标签和标点；Next 只用工作台的声音描述和语速。完整对照见 `SKILL.md` 的「控制语气：各模型能用什么」。
 
 底层脚本是 `skills/bailian-tts/scripts/tts.py`，会从自身相邻的 `references/voices.json` 读取音色数据，不依赖固定安装路径。
 
@@ -137,6 +141,9 @@ plugins/bailian-tts/
     ├── scripts/smoke_install.py    # 隔离用户目录的真实市场安装验收
     ├── assets/studio.html          # 配音工作台页面：开始 / 选音色 / 声音复刻 / 选中朗读（由 ui 在本机提供）
     └── references/
-        ├── voices.md               # 指令、文本标签、复刻与排错说明
+        ├── voices.md               # 音色分组、复刻与排错说明
+        ├── expression-bailian.md   # Flash / Plus 的指令、标签清单与写法
+        ├── expression-doubao.md    # 豆包的指令、82 个标签与写法
+        ├── expression-eleven.md    # Eleven v4 的音频标签与标点写法
         └── voices.json             # Flash / Plus 音色清单
 ```
