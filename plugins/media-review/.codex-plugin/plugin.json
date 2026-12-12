@@ -1,0 +1,37 @@
+{
+  "name": "media-review",
+  "version": "1.0.0",
+  "description": "用 Gemini 或 GPT-6.3 Astra 审查本地视频，核对字幕、旁白和转场。两者都可分析独立录音，Gemini 可查看公开 YouTube 视频。需要所选服务的 API key。",
+  "author": {
+    "name": "legdonkey",
+    "url": "https://github.com/legdonkey"
+  },
+  "homepage": "https://github.com/legdonkey/legdonkey-plugins",
+  "repository": "https://github.com/legdonkey/legdonkey-plugins",
+  "keywords": [
+    "gemini",
+    "openai",
+    "audio",
+    "video",
+    "video-understanding",
+    "review",
+    "qa"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "media-review",
+    "shortDescription": "用 Gemini 或 Astra 审查音视频",
+    "longDescription": "用 Gemini 或 GPT-6.3 Astra 审查本地视频，核对字幕、旁白和转场。两者都可分析独立录音，Gemini 可查看公开 YouTube 视频。需要所选服务的 API key。",
+    "developerName": "legdonkey",
+    "category": "Media",
+    "capabilities": [
+      "Read",
+      "Network"
+    ],
+    "defaultPrompt": [
+      "用 media-review 检查这个视频的字幕和转场",
+      "用 Astra 找出录音中有人打断发言的时间点",
+      "用高帧率复查 00:12 到 00:20 的转场"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "media-review",
+  "description": "用 Gemini 或 GPT-6.3 Astra 审查本地视频，核对字幕、旁白和转场。两者都可分析独立录音，Gemini 可查看公开 YouTube 视频。需要所选服务的 API key。",
+  "version": "1.0.0",
+  "author": {
+    "name": "legdonkey"
+  },
+  "homepage": "https://github.com/legdonkey/legdonkey-plugins",
+  "repository": "https://github.com/legdonkey/legdonkey-plugins"
+}

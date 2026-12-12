@@ -41,10 +41,10 @@
       "category": "Media"
     },
     {
-      "name": "gemini-video",
+      "name": "media-review",
       "source": {
         "source": "local",
-        "path": "./plugins/gemini-video"
+        "path": "./plugins/media-review"
       },
       "policy": {
         "installation": "AVAILABLE",
