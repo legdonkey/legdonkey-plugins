@@ -7,7 +7,7 @@
   <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-Compatible-1F6FEB" alt="Agent Skills Compatible"></a>
 </p>
 
-> 四个跨 **Claude Code**、**Codex** 与 **Pi** 的插件，外加一个只支持 Claude Code 的 mod（auto-effort）：CC 与 Codex 走同一个 `legdonkey` 市场、按需各装各的，Pi 把整个仓库作为一个包安装。底层是开放标准 [skill](https://agentskills.io)。bailian-tts、explainer-video 与 gemini-video 会被模型自动调用；privatize-fork 有副作用，只在手动点名时运行。
+> 四个跨 **Claude Code**、**Codex** 与 **Pi** 的插件，外加一个只支持 Claude Code 的 mod（auto-effort）：CC 与 Codex 走同一个 `legdonkey` 市场、按需各装各的，Pi 把整个仓库作为一个包安装。底层是开放标准 [skill](https://agentskills.io)。bailian-tts、explainer-video 与 media-review 会被模型自动调用；privatize-fork 有副作用，只在手动点名时运行。
 
 ## 插件
 
@@ -31,9 +31,9 @@
 
 把一个话题做成 1080p 讲解片：bailian-tts 配音、Whisper 对时、写分镜，子代理并行用 HyperFrames（HTML+GSAP）搭场景，本地 MusicGen 生成 BGM，闪避混音、响度标准化后渲染质检。**依赖 bailian-tts**。**→ [详细说明](plugins/explainer-video/README.md)**
 
-### [gemini-video](plugins/gemini-video/) — 用 Gemini 审查本地视频
+### [media-review](plugins/media-review/) — 用 Gemini 或 GPT-6.3 Astra 审查音视频
 
-把本地视频上传到 Gemini API，按你的问题返回分析：画面与旁白是否一致、字幕是否清晰、步骤是否完整、转场是否自然。可以设置采样帧率、只看指定片段、提高画面分辨率，长视频可用 agentic 模式；分析后自动删除上传的文件。需要自己的 Gemini API key。**→ [详细说明](plugins/gemini-video/README.md)**
+在[本机设置页](plugins/media-review/README.md#设置默认模型和-api-key)选择 Gemini 或 GPT-6.3 Astra，分别管理 API Key。本地音视频优先用选定模型，大文件先在本机压缩，切换服务前需确认。原 `gemini-video` 用户请看[迁移说明](plugins/media-review/README.md#从-gemini-video-迁移)。
 
 ### [auto-effort](plugins/auto-effort/) — Claude Code 逐轮自动选 effort（仅 CC）
 
@@ -54,6 +54,7 @@ Claude Code 函数钩子 mod：每条用户消息由 Haiku 5.5（可选 OpenRout
 /plugin install privatize-fork@legdonkey
 /plugin install bailian-tts@legdonkey      # 按需，可只装一个
 /plugin install explainer-video@legdonkey  # 需同时装 bailian-tts
+/plugin install media-review@legdonkey
 /plugin install auto-effort@legdonkey      # 仅 CC，装完重启后用 /auto-effort status 确认
 ```
 
@@ -63,7 +64,7 @@ Claude Code 函数钩子 mod：每条用户消息由 Haiku 5.5（可选 OpenRout
 
 ![Claude Code 添加插件市场](assets/install-claude-gui.png)
 
-> 插件方式的 skill 触发名带命名空间：`/privatize-fork:privatize-fork`、`/bailian-tts:bailian-tts`、`/explainer-video:explainer-video`。
+> 插件方式的 skill 触发名带命名空间：`/privatize-fork:privatize-fork`、`/bailian-tts:bailian-tts`、`/explainer-video:explainer-video`、`/media-review:media-review`。
 
 ### ② Codex —— 插件市场
 
@@ -74,6 +75,7 @@ codex plugin marketplace add legdonkey/legdonkey-plugins --ref main
 codex plugin add privatize-fork@legdonkey
 codex plugin add bailian-tts@legdonkey      # 按需，可只装一个
 codex plugin add explainer-video@legdonkey  # 需同时装 bailian-tts
+codex plugin add media-review@legdonkey
 ```
 
 **桌面端图形界面**：设置 →「添加插件市场」，来源填 `legdonkey/legdonkey-plugins`、Git 引用 `main`（稀疏路径留空），点「添加市场」；再到插件列表按需安装。
@@ -88,9 +90,9 @@ codex plugin add explainer-video@legdonkey  # 需同时装 bailian-tts
 pi install git:github.com/legdonkey/legdonkey-plugins
 ```
 
-仓库根的 `package.json` 用 `pi.skills` 向 Pi 暴露全部三个技能，一次安装就都有了。触发名 `/skill:privatize-fork`、`/skill:bailian-tts`、`/skill:explainer-video`，用 `pi update` 更新。
+仓库根的 `package.json` 用 `pi.skills` 向 Pi 暴露全部四个技能，一次安装就都有了。触发名 `/skill:privatize-fork`、`/skill:bailian-tts`、`/skill:explainer-video`、`/skill:media-review`，用 `pi update` 更新。
 
-> **自动调用开关**：privatize-fork 在 CC 与 Pi 靠 frontmatter `disable-model-invocation: true`、在 Codex 靠 `agents/openai.yaml` 的 `allow_implicit_invocation: false` 禁止自动调用；另外两个不设，模型按描述自动调用。
+> **自动调用开关**：privatize-fork 在 CC 与 Pi 靠 frontmatter `disable-model-invocation: true`、在 Codex 靠 `agents/openai.yaml` 的 `allow_implicit_invocation: false` 禁止自动调用；另外三个不设，模型按描述自动调用。
 
 ### 本地开发安装（从 clone 下来的目录装）
 
@@ -105,6 +107,7 @@ claude plugin marketplace add <仓库路径>
 claude plugin install privatize-fork@legdonkey
 claude plugin install bailian-tts@legdonkey
 claude plugin install explainer-video@legdonkey
+claude plugin install media-review@legdonkey
 claude plugin install auto-effort@legdonkey
 ```
 
@@ -117,6 +120,7 @@ codex plugin marketplace add <仓库路径>
 codex plugin add privatize-fork@legdonkey
 codex plugin add bailian-tts@legdonkey
 codex plugin add explainer-video@legdonkey
+codex plugin add media-review@legdonkey
 ```
 
 Codex 安装时会把插件复制到 `~/.codex/plugins/cache/legdonkey/<插件名>/<版本>/`，**改了源码不会自动同步**：用 `codex plugin remove <插件名>@legdonkey` 再 `codex plugin add` 重装，或升版本号后重装。用完换回 GitHub 市场：`codex plugin marketplace remove legdonkey`。
@@ -132,9 +136,9 @@ Pi 直接引用这个目录（`pi list` 显示本地路径），改完在会话�
 ## 仓库结构
 
 ```text
-package.json                                   # Pi 包入口（pi.skills 列出三个插件的技能）
+package.json                                   # Pi 包入口（pi.skills 列出四个插件的技能）
 .claude-plugin/marketplace.json                # CC 市场清单（含仅 CC 的 auto-effort）
-.agents/plugins/marketplace.json               # Codex 市场清单（列出 3 个插件）
+.agents/plugins/marketplace.json               # Codex 市场清单（列出 4 个插件）
 plugins/
 ├── privatize-fork/                            # 插件①：开源 fork 私有化
 │   ├── .claude-plugin/plugin.json             #   CC 插件清单
@@ -153,6 +157,7 @@ plugins/
 │   ├── .codex-plugin/plugin.json              #   Codex 插件清单
 │   ├── README.md                              #   插件详细说明
 │   └── skills/explainer-video/                #   技能本体（SKILL.md + scripts + references + assets）
+├── media-review/                              # 插件④：Gemini / Astra 音视频审查
 └── auto-effort/                               # 仅 CC 的函数钩子 mod（无技能、无 Codex/Pi 清单）
     ├── .claude-plugin/plugin.json             #   CC 插件清单（含 userConfig）
     ├── hooks/                                 #   hooks.json 用 modules 加载 register.ts
