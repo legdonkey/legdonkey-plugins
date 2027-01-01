@@ -1,14 +1,19 @@
 {
-  "source_project": "videos/bailian-tts-promo",
-  "source_video": "out/bailian-tts-promo-remake.mp4",
-  "poster": "成片结束前1.2秒抽帧，缩放到1280×720；非AI生成图片",
+  "title": "周五聚餐",
+  "source_project": "bailian-tts-promo-chat（仓库外的 HyperFrames 工程）",
+  "source_video": "out/promo.mp4",
+  "poster": "成片第713帧（约23.77秒），缩放到1280×720；非AI生成图片",
+  "voices": "全部人声由 qwen-audio-4-tts 合成，使用系统音色",
+  "visuals": "原创插画，无AI生成图片",
+  "font": "Noto Sans SC / SIL Open Font License 1.1",
   "music": {
-    "title": "House Vibez",
-    "artist": "Lily J",
+    "title": "Kidding Around",
+    "artist": "Ahjay Stelino",
     "license": "Mixkit Stock Music Free License",
     "url": "https://mixkit.co/license/#musicFree",
+    "source": "https://assets.mixkit.co/music/9/9.mp3",
+    "sha256": "be3b80ed1ddfbb31a4c59f958ff221c8c33209abda2f80a59c99320a67d3cccd",
     "limits": "仅随视频使用，不独立分发音乐；不用于电视/广播、游戏或CD/DVD"
   },
-  "sfx": "原创短音效；木质扫声来自 Joao_Janz / Freesound 485279 / CC0-1.0",
-  "ranking_checked_at": "2026-11-02"
+  "sfx": "原创短音效；木质扫声来自 Joao_Janz / Freesound 485279 / CC0-1.0"
 }

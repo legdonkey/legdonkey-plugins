@@ -1,6 +1,6 @@
 {
   "name": "bailian-tts",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "用阿里百炼 qwen-audio-4-tts（默认）或火山引擎豆包 doubao-seed-tts-3.0 合成语音：自然语言指令与文本内标签控制语气，Qwen-Audio-4 支持方言、目标时长与重音，豆包支持单独调音高；可按脚本批量输出配音与字幕、复刻声音及选中朗读。跨 Claude Code、Codex 与 Pi。",
   "author": {
     "name": "legdonkey",
