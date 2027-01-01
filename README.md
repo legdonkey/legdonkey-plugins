@@ -19,13 +19,13 @@
 
 把 clone 下来的开源项目 fork 私有化：upstream 只读跟踪 + 禁推、`private/` 隔离与维护规范、文档增量翻译、写 `CLAUDE.md`/`AGENTS.md` 指针——让私有 fork 能长期跟踪上游、又把定制干净隔离。**→ [详细说明](plugins/privatize-fork/README.md)**
 
-### [bailian-tts](plugins/bailian-tts/) — 阿里百炼 Qwen-Audio 配音
+### [bailian-tts](plugins/bailian-tts/) — 阿里百炼 Qwen-Audio-4 与豆包 TTS 3.0 配音
 
 <p align="center">
   <a href="plugins/bailian-tts/"><img src="plugins/bailian-tts/assets/banner.svg" alt="bailian-tts" width="100%"></a>
 </p>
 
-用阿里百炼 `qwen-audio-4-tts` 与 `qwen-audio-3.1-tts-flash` / `plus` 等模型把文案合成自然语音：自然语言指令和文本内 `[excited]`、`[laughing]` 等标签控制语气，`qwen-audio-4-tts` 还支持方言、目标时长与重音控制；能先试听再生成，按脚本批量输出分段 `wav`、拼接音轨和 SRT 字幕，也能复刻自己的声音。**→ [详细说明](plugins/bailian-tts/README.md)**
+用阿里百炼 `qwen-audio-4-tts`（默认）或火山引擎豆包 `doubao-seed-tts-3.0` 把文案合成自然语音：自然语言指令和文本内情绪、拟声标签控制语气，Qwen-Audio-4 支持方言、目标时长与重音，豆包支持单独调音高；能先试听再生成，按脚本批量输出分段 `wav`、拼接音轨和 SRT 字幕，也能在本地工作台选音色、复刻声音或配置选中朗读。**→ [详细说明](plugins/bailian-tts/README.md)**
 
 ### [media-review](plugins/media-review/) — 用 Gemini 或 GPT-6.3 Astra 审查音视频
 
@@ -138,7 +138,7 @@ plugins/
 │   ├── assets/                                #   该插件 README 配图（banner / features）
 │   ├── README.md                              #   插件详细说明
 │   └── skills/privatize-fork/                 #   技能本体（SKILL.md + scripts + references）
-├── bailian-tts/                               # 插件②：阿里百炼 Qwen-Audio 配音
+├── bailian-tts/                               # 插件②：百炼 Qwen-Audio-4 与豆包配音
 │   ├── .claude-plugin/plugin.json             #   CC 插件清单
 │   ├── .codex-plugin/plugin.json              #   Codex 插件清单
 │   ├── assets/                                #   该插件 README 配图（banner）

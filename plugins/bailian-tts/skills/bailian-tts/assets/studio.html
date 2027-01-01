@@ -199,17 +199,10 @@
   .model-settings summary { cursor: pointer; margin-bottom: 16px; }
   .model-settings label { display: block; max-width: 640px; margin: 12px 0; color: var(--ash); font-size: 14px; }
   .model-settings input, .model-settings select { display: block; width: 100%; margin-top: 8px; }
-  #pg-voices.eleven-mode #flashStudio { display: none; }
-  #eRefresh { margin-top: 12px; }
-  #elevenPanel .note, #eBrowser .note, #doubaoPanel .note, #dBrowser .note { color: var(--ash); font-size: 14px; }
-  #eBrowser .e-filter { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
-  #eName, #dName { overflow-wrap: anywhere; }
+  #doubaoPanel .note, #dBrowser .note { color: var(--ash); font-size: 14px; }
+  #dName { overflow-wrap: anywhere; }
   #dBrowser .d-add { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin: 16px 0 8px; }
   #dBrowser .d-add label { flex: 1 1 280px; margin: 0; }
-  #pg-voices.next-mode .studio { display: block; }
-  #pg-voices.next-mode .desk { max-width: 680px; position: static; max-height: none; }
-  #pg-voices.next-mode .studio > section, #pg-voices.next-mode .desk > .block:last-child,
-  #pg-voices.next-mode #vFav, #pg-voices.next-mode #vInstrField { display: none; }
   #pg-voices { max-width: 1180px; margin-top: -8px; }
   #pg-voices .studio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 1.15fr); gap: 48px; align-items: start; }
   /* 分组:细字标签,当前项象牙白加 1px 下划线 */
@@ -523,31 +516,12 @@
     <details>
       <summary id="modelSummary">全局配音默认模型</summary>
       <form id="modelForm">
-        <label>模型<select id="modelSelect"><option value="qwen-audio-4-tts">qwen-audio-4-tts · 方言、重音与时长控制</option><option value="qwen-audio-3.1-tts-flash">qwen-audio-3.1-tts-flash · 收藏音色</option><option value="qwen-audio-3.1-tts-plus">qwen-audio-3.1-tts-plus · 高清音色与复刻</option><option value="qwen-audio-3.1-tts-next">qwen-audio-3.1-tts-next · 文字描述声音</option><option value="eleven_v4">eleven_v4 · Eleven v4 固定音色</option><option value="eleven_v4_turbo">eleven_v4_turbo · Eleven v4 Turbo 低延迟</option><option value="doubao-seed-tts-3.0">doubao-seed-tts-3.0 · 豆包固定音色与指令</option></select></label>
+        <label>模型<select id="modelSelect"><option value="qwen-audio-4-tts">qwen-audio-4-tts · 方言、重音与时长控制</option><option value="doubao-seed-tts-3.0">doubao-seed-tts-3.0 · 豆包固定音色与指令</option></select></label>
         <label>当前模型的朗读字数上限<input type="number" id="readMax" min="1" step="1" required aria-describedby="readMaxHint"></label>
         <p class="note" id="readMaxHint"></p>
         <p class="note">每个模型独立保存，初始为 1500 字。只影响中键、快捷键和「选中朗读」试读，UI 音色试听仍最多 200 字。超出时优先往前退到句末，仍整段生成后播放。</p>
-        <div id="flashFields" hidden>
-          <p class="note">北京地域，沿用当前百炼 API Key。qwen-audio-3.1-tts-flash 提供 68 个系统音色与独立声音复刻；收藏保存在 ~/.config/bailian-tts/favorites.txt，复刻音色仅供本模型使用。</p>
-        </div>
-        <div id="plusFields" hidden>
-          <p class="note">北京地域，沿用当前百炼 API Key。qwen-audio-3.1-tts-plus 官方提供 4 个多语种与方言旗舰系统音色（龙安欢、龙安灵心、龙安风悦、许南川），并支持抗噪能力更强的独立声音复刻；收藏保存在 ~/.config/bailian-tts/plus-favorites.txt，复刻音色与模型强绑定，不与 qwen-audio-3.1-tts-flash 混用。</p>
-        </div>
-        <div id="v4Fields" hidden>
-          <p class="note">北京地域，沿用当前百炼 API Key。qwen-audio-4-tts 提供 33 个系统音色与独立声音复刻，所有音色都能说各地方言和口音；按 1.4 元/万字符计费，1 个汉字计 2 个字符，以官方账单为准。收藏保存在 ~/.config/bailian-tts/v4-favorites.txt，3.1 系列的音色和复刻音色不能在这里使用。</p>
-        </div>
-        <div id="nextFields" hidden>
-          <label>业务空间 ID<input type="text" id="workspaceId" autocomplete="off" placeholder="例如：llm-xxxxxxxx"></label>
-          <label>Next 声音描述<input type="text" id="nextDescription" maxlength="100" placeholder="例如：沉稳知性的女声，语速适中"></label>
-          <p class="note">北京地域，沿用当前 API Key。Next 不使用其他百炼模型的收藏或复刻音色；声音由描述生成，不保证每次音色一致。普通场景最长 120 秒，长文可能无法完整读完。环境变量 SFM_WORKSPACE_ID 优先于这里的设置。</p>
-        </div>
-        <div id="elevenFields" hidden>
-          <p class="note">ElevenLabs 使用独立 API Key，不是百炼 Key。请在 ElevenLabs 创建具有 Voices 读取、Text to Speech 生成功能所需权限的 Key；保存时只读取音色列表，不提交合成。</p>
-          <a class="linkish" href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noopener noreferrer">打开 ElevenLabs API Key 页面</a>
-          <label>ElevenLabs API Key<input type="password" id="elevenKey" autocomplete="off" spellcheck="false" placeholder="粘贴 Key，仅保存在本机"></label>
-          <div class="actions"><button type="button" class="compact" id="saveElevenKey">校验并保存 Key</button><span class="note" id="elevenKeyStatus"></span></div>
-          <p class="msg" id="elevenKeyMsg" role="status" aria-live="polite"></p>
-          <p class="note">密钥保存在 ~/.config/bailian-tts/elevenlabs.key（权限 600），ELEVENLABS_API_KEY 环境变量优先。收藏与百炼分开；已有账号音色中的 Siqi Liu、Adrian、Roger 会作为首次推荐收藏导入。生成消耗 ElevenLabs 额度，所选文本会发送至该服务。</p>
+        <div id="qwenFields" hidden>
+          <p class="note">北京地域，沿用当前百炼 API Key。qwen-audio-4-tts 提供 33 个系统音色与独立声音复刻，所有音色都能说各地方言和口音；按 1.4 元/万字符计费，1 个汉字计 2 个字符，以官方账单为准。收藏保存在 ~/.config/bailian-tts/v4-favorites.txt。为旧模型复刻的音色不能在这里使用，需要用原录音重新复刻。</p>
         </div>
         <div id="doubaoFields" hidden>
           <p class="note">Doubao-Seed-TTS-3.0 使用火山引擎豆包语音的独立 API Key，不是百炼 Key，也不是火山方舟的 Key。新账号的语音合成有 20,000 字符免费额度；之后按 1.5 元/万字符后付费，1 个汉字计 2 个字符，以官方账单为准。</p>
@@ -555,7 +529,7 @@
           <label>豆包语音 API Key<input type="password" id="doubaoKey" autocomplete="off" spellcheck="false" placeholder="粘贴 Key，仅保存在本机"></label>
           <div class="actions"><button type="button" class="compact" id="saveDoubaoKey">保存 Key</button><span class="note" id="doubaoKeyStatus"></span></div>
           <p class="msg" id="doubaoKeyMsg" role="status" aria-live="polite"></p>
-          <p class="note">密钥保存在 ~/.config/bailian-tts/doubao.key（权限 600），DOUBAO_SPEECH_API_KEY 环境变量优先。保存时只检查格式、不联网校验，第一次试听即可验证。收藏保存在 ~/.config/bailian-tts/doubao-favorites.json，与百炼、ElevenLabs 分开。所选文本会发送至火山引擎。</p>
+          <p class="note">密钥保存在 ~/.config/bailian-tts/doubao.key（权限 600），DOUBAO_SPEECH_API_KEY 环境变量优先。保存时只检查格式、不联网校验，第一次试听即可验证。收藏保存在 ~/.config/bailian-tts/doubao-favorites.json，与百炼分开。所选文本会发送至火山引擎。</p>
         </div>
         <div class="actions"><button class="compact" type="submit" id="saveModel">保存模型设置</button><span id="modelCurrent" class="note"></span></div>
         <p class="msg" id="modelMsg" role="status" aria-live="polite"></p>
@@ -564,7 +538,7 @@
   </section>
   <!-- ================= 开始 ================= -->
   <section class="page" id="pg-home" aria-label="开始" hidden>
-    <div class="verdict" id="hHero"><b id="hTitle">先配好 API Key</b><span id="hLead">bailian-tts 用阿里百炼的 qwen-audio-3.1-tts-flash 把文字读成接近真人的配音。第一次用，先花两分钟在百炼控制台创建一个 API Key。</span></div>
+    <div class="verdict" id="hHero"><b id="hTitle">先配好 API Key</b><span id="hLead">bailian-tts 用阿里百炼的 qwen-audio-4-tts 把文字读成接近真人的配音。第一次用，先花两分钟在百炼控制台创建一个 API Key。</span></div>
 
     <details class="promo" id="hPromo">
       <summary>一分钟了解百炼配音</summary>
@@ -572,7 +546,7 @@
         <track id="hPromoCaptions" kind="captions" srclang="zh" label="简体中文">
         当前浏览器不支持视频播放，请使用下方的下载链接。
       </video>
-      <p class="hint" id="hPromoHint">约 1 分钟，含真实音色试听。播放不会调用模型或消耗 API 额度。<a class="linkish" id="hPromoDownload" download="bailian-tts-promo.mp4">下载视频</a></p>
+      <p class="hint" id="hPromoHint">约 1 分钟，含真实音色试听。播放不会调用模型或消耗 API 额度。视频录制于旧版，里面介绍的 Flash、Next 和 Eleven 已不再支持，现在用 Qwen-Audio-4 和豆包。<a class="linkish" id="hPromoDownload" download="bailian-tts-promo.mp4">下载视频</a></p>
       <p class="msg err" id="hPromoError" role="status" hidden>视频暂时无法播放。可下载后用本地播放器打开；文件缺失时，请更新插件后重新打开工作台。</p>
     </details>
 
@@ -609,7 +583,7 @@
     <section class="home-sec" aria-labelledby="hFeatTitle">
       <h2 id="hFeatTitle">能做什么</h2>
       <ul class="rows">
-        <li><div><b>选音色</b><p>当前模型的系统音色（Qwen-Audio-4 有 33 个，Flash 有 68 个，Plus 有 4 个）和你为它复刻的音色在同一张清单里，用同一句话逐个试听、横向比较，满意的收藏或设为默认。</p></div>
+        <li><div><b>选音色</b><p>当前模型的系统音色（Qwen-Audio-4 有 33 个，豆包有 69 个）和你为它复刻的音色在同一张清单里，用同一句话逐个试听、横向比较，满意的收藏或设为默认。</p></div>
           <a class="btn compact" href="#voices">去选音色</a></li>
         <li><div><b>声音复刻</b><p>在浏览器里录 10～20 秒，录完当场质检音量与破音，提交后对比原声和复刻效果。</p></div>
           <a class="btn compact" href="#clone">去复刻</a></li>
@@ -628,18 +602,18 @@
         <tbody>
           <tr><th scope="row">“检查一下能不能用”</th><td><code>run.py --check</code> → <code>status</code>，只做本地检查。</td></tr>
           <tr><th scope="row">“第一次用，帮我配置”</th><td>经你确认后初始化环境，再用 <code>ui</code>、<code>key</code> 引导配置；Key 不发到对话里。</td></tr>
-          <tr><th scope="row">“给我找几个女声音色”</th><td>百炼 Qwen-Audio-4 / Flash / Plus 用 <code>voices --gender 女</code>；ElevenLabs、豆包在工作台筛选女声；Next 用声音描述。</td></tr>
+          <tr><th scope="row">“给我找几个女声音色”</th><td>Qwen-Audio-4 用 <code>voices --gender 女</code>；豆包在工作台筛选女声。</td></tr>
           <tr><th scope="row">“我想自己试听挑声音”</th><td><a href="#voices"><code>ui --page voices</code> · 去选音色</a>，现场试听会消耗额度。</td></tr>
           <tr><th scope="row">“用这个声音试读一句”</th><td><code>preview</code>，合成一句并播放，适合比较音色和效果。</td></tr>
           <tr><th scope="row">“把这段文案生成音频”</th><td><code>gen</code>，生成单段 WAV 音频文件。</td></tr>
           <tr><th scope="row">“给这份多段脚本配音并生成字幕”</th><td><code>script</code>，生成分段音频、完整音轨和 SRT 字幕。</td></tr>
-          <tr><th scope="row">“以后默认用这个声音”</th><td>Qwen-Audio-4 / Flash / Plus 用 <code>fav</code>；ElevenLabs、豆包在<a href="#voices">选音色</a>里设为默认；Next 在顶部模型设置中保存声音描述。</td></tr>
+          <tr><th scope="row">“以后默认用这个声音”</th><td>Qwen-Audio-4 用 <code>fav</code>；豆包在<a href="#voices">选音色</a>里设为默认。</td></tr>
           <tr><th scope="row">“选中文字按热键就朗读”</th><td><a href="#say"><code>ui --page say</code> · 去配置</a>；之后热键调用 <code>say</code>，不需要 AI 或工作台常驻。仅 macOS。</td></tr>
           <tr><th scope="row">“用我的录音复刻声音”</th><td><a href="#clone"><code>ui --page clone</code> · 去复刻</a>，有现成录音文件时用 <code>clone</code>。复刻他人声音须先取得授权。</td></tr>
           <tr><th scope="row">“删除这个复刻音色”</th><td>经你确认后调用 <code>delete</code>，删除云端音色，不可恢复；取消收藏不等于删除。</td></tr>
         </tbody>
       </table>
-      <p class="hint" id="hUsageModel"><code>preview</code>、<code>gen</code>、<code>script</code>、<code>say</code> 跟随顶部保存的默认模型。每个模型有独立配置面板与专属界面：Qwen-Audio-4 / Flash / Plus 使用对应模型的音色、收藏与声音复刻，Next 只按文字描述生成声音，Eleven 和豆包各自使用自己的 Key 与音色库；试听和生成会消耗对应服务的额度。命令统一通过 <code>python3 "$skill_dir/scripts/run.py" &lt;子命令&gt;</code> 执行，<code>$skill_dir</code> 是技能目录。</p>
+      <p class="hint" id="hUsageModel"><code>preview</code>、<code>gen</code>、<code>script</code>、<code>say</code> 跟随顶部保存的默认模型。Qwen-Audio-4 和豆包各自使用自己的 Key、音色、收藏与声音复刻；试听和生成会消耗对应服务的额度。命令统一通过 <code>python3 "$skill_dir/scripts/run.py" &lt;子命令&gt;</code> 执行，<code>$skill_dir</code> 是技能目录。</p>
     </section>
 
     <section class="home-sec" aria-labelledby="hEnvTitle">
@@ -654,36 +628,6 @@
       <div class="verdict"><b>还差一步</b><span>试听要调用百炼接口，先在「开始」里配好 API Key。</span></div>
       <a class="btn primary" href="#home">去配置 API Key</a>
       <button class="primary compact" data-model-settings hidden>展开模型设置</button>
-    </div>
-    <div class="studio" id="eStudio" hidden>
-      <section id="eBrowser" aria-label="ElevenLabs 音色清单">
-        <div class="tabs" id="eTabs" role="group" aria-label="ElevenLabs 音色范围"></div>
-        <div class="finder"><input type="search" id="eQ" placeholder="搜名字、中文验证、语言或特质" aria-label="搜索 ElevenLabs 音色"><select id="eGender" aria-label="ElevenLabs 性别筛选"><option value="">全部性别</option><option value="male">男声</option><option value="female">女声</option></select></div>
-        <div class="e-filter"><label><input type="checkbox" id="eFreeOnly"> 仅显示免费套餐可试</label></div>
-        <select id="eScope" hidden><option value="favorites">已收藏</option><option value="all">全部</option><option value="free_plan">免费套餐可试</option><option value="paid_plan">API 需付费</option><option value="unknown">资格待确认</option></select>
-        <p class="hint">主要语言不限制朗读语种；中文验证按模型区分，无记录不代表不能读中文。Free 可试仍消耗额度。</p>
-        <select id="eVoice" hidden aria-label="ElevenLabs 音色"></select>
-        <ul class="list" id="eList" role="listbox" aria-label="ElevenLabs 音色" tabindex="0"></ul>
-        <p class="keys"><kbd>↑</kbd> <kbd>↓</kbd> 换一个音色 · <kbd>回车</kbd> 试听</p>
-        <button class="compact" id="eRefresh">刷新账号音色</button>
-      </section>
-      <aside class="desk" id="elevenPanel" aria-label="ElevenLabs 试听台">
-        <div class="card-head"><b id="eTitle">试听台</b><span>按次计费 · 同一句只合成一次</span></div>
-        <div class="block">
-          <label class="field script"><span>要试的那句话<em class="count" id="eTextCount">0 / 200</em></span><textarea id="eText" rows="2" maxlength="200">今天，我们一起探索人工智能如何改变工作与生活。</textarea></label>
-          <p class="hint tight">可在正文中使用 [laughs]、[whispers] 等标签；不使用百炼指令参数。v4 与 Turbo 共用音色和收藏，仍整段生成后播放。</p>
-        </div>
-        <div class="block">
-          <div class="ident"><h2 id="eName">请选择音色</h2><span id="eFavStatus" class="mark na"></span></div>
-          <p class="facts" id="eFacts"></p><p id="eLanguage" class="note"></p><p id="eAccess" class="note"></p>
-          <div class="deck"><div class="player empty" id="ePlayer"><button class="play" id="ePlay" aria-label="播放 ElevenLabs 试听"><svg><use href="#i-play"/></svg></button><div class="groove"><i></i></div><span class="time">0:00 / 0:00</span></div><button class="primary" id="eListen"><svg><use href="#i-listen"/></svg><span>试听</span></button></div>
-          <audio id="eAudio" preload="auto" hidden></audio><p class="msg" id="eMsg" role="status" aria-live="polite"></p>
-        </div>
-        <div class="block">
-          <div class="actions"><button class="compact" id="eAdd">加入收藏</button><button class="compact" id="eRemove">取消收藏</button><button class="compact" id="eDefault">设为默认音色</button><code class="vid" id="eId"></code></div>
-          <p class="msg" id="eFavMsg" role="status" aria-live="polite"></p>
-        </div>
-      </aside>
     </div>
     <div class="studio" id="dStudio" hidden>
       <section id="dBrowser" aria-label="豆包音色清单">
@@ -714,7 +658,7 @@
         </div>
       </aside>
     </div>
-    <div class="studio" id="flashStudio" data-gated>
+    <div class="studio" id="qwenStudio" data-gated>
       <section aria-label="音色清单">
         <div class="tabs" id="vTabs" role="group" aria-label="按分组筛选"></div>
         <div class="finder">
@@ -734,7 +678,7 @@
             <input type="text" id="vInstr" placeholder="例如：沉稳的中年女声，语速偏慢" autocomplete="off"></label>
           <label class="field" id="vLangField" hidden><span>方言与语种（可不选）</span>
             <select id="vLang"><option value="">跟随文字，不指定</option></select></label>
-          <p class="hint tight" id="vHint">可写 [laughing]、[serious] 等标签；方言写进指令（仅多语种与方言组）。</p>
+          <p class="hint tight" id="vHint">可写 [laughing]、[serious] 等标签；要重读的词写成 &lt;strong&gt;词语&lt;/strong&gt;。方言在上面选，不用写进指令。</p>
         </div>
         <div class="block">
           <div class="ident"><h2 id="vName">—</h2><span class="mark na" id="vFav">未收藏</span></div>
@@ -761,10 +705,6 @@
 
   <!-- ================= 声音复刻 ================= -->
   <section class="page" id="pg-clone" aria-label="声音复刻" hidden>
-    <div class="gate" id="cModelGate" hidden>
-      <div class="verdict"><b id="cModelTitle"></b><span id="cModelText"></span></div>
-      <div class="actions"><a class="btn primary compact" id="cModelVoices" href="#voices" hidden>去选音色</a><button class="compact" id="cModelSettings" data-model-settings>展开模型设置</button></div>
-    </div>
     <div class="gate" data-gate hidden>
       <div class="verdict"><b>还差一步</b><span>复刻要把录音上传到百炼，先在「开始」里配好 API Key。</span></div>
       <a class="btn primary" href="#home">去配置 API Key</a>
@@ -789,7 +729,7 @@
         </aside>
 
         <article class="card" aria-labelledby="cPassageTitle">
-          <div class="card-head"><b id="cPassageTitle">录音稿</b><span id="cPassageMeta">Flash 复刻 · 建议 10～20 秒 · 先停一秒再开口</span></div>
+          <div class="card-head"><b id="cPassageTitle">录音稿</b><span id="cPassageMeta">Qwen-Audio-4 复刻 · 建议 10～20 秒 · 先停一秒再开口</span></div>
           <div class="card-foot stage"><span class="clock" id="cClock" aria-hidden="true">00:00.0</span><span class="due" id="cDue" role="status" aria-live="polite">建议 10～20 秒</span></div>
           <p class="passage">遇到拿不准的事情，你是不是常在心里来回想？其实有个挺管用的小窍门，把零碎的想法写在纸上，或者像平时聊天那样直接说出来。只要把它们一条条摊开来看，原本混乱的思路自然就能理顺。</p>
           <div class="card-foot">
@@ -1039,15 +979,8 @@ const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(
 // 各栏共享的状态:key 是否可用、收藏顺序(第 1 个即默认音色)
 const S = { key: { configured: false }, favorites: [], page: null, closed: false, platform: "" };
 const PAGES = ["home", "voices", "clone", "say"];
-const isEleven = model => ["eleven_v4", "eleven_v4_turbo"].includes(model);
-const isV4 = model => model === "qwen-audio-4-tts";
-// 走百炼音色目录、收藏与复刻的模型及其简称
-const BAILIAN_NAMES = { "qwen-audio-4-tts": "Qwen-Audio-4", "qwen-audio-3.1-tts-flash": "Flash", "qwen-audio-3.1-tts-plus": "Plus" };
-const isBailianVoice = model => model in BAILIAN_NAMES;
 const isDoubao = model => model === "doubao-seed-tts-3.0";
-// 使用独立 Key 与音色库、不走百炼音色目录的模型
-const isExternal = model => isEleven(model) || isDoubao(model);
-const currentKey = () => isEleven(S.settings.model) ? S.elevenKey : isDoubao(S.settings.model) ? S.doubaoKey : S.key;
+const currentKey = () => isDoubao(S.settings.model) ? S.doubaoKey : S.key;
 document.querySelectorAll("[data-model-settings]").forEach((button) => button.addEventListener("click", () => {
   document.querySelector(".model-settings details").open = true;
   $("modelSelect").focus();
@@ -1070,29 +1003,26 @@ function setFavorites(favs) { S.favorites = favs; Voices.onFavorites(); barInfo(
 function setKey(k) {
   const was = S.key.configured;
   S.key = k;
-  const eleven = isEleven(S.settings.model), doubao = isDoubao(S.settings.model), bailian = isBailianVoice(S.settings.model);
-  const cloneable = bailian || doubao;  // 这两类模型有本页的声音复刻
+  const doubao = isDoubao(S.settings.model);
   document.querySelectorAll("[data-gate]").forEach((el) => {
-    el.hidden = currentKey().configured || (!!el.closest("#pg-clone") && !cloneable);
-    if (eleven || doubao) {
-      el.querySelector(".verdict span").textContent = `请先在顶部模型设置中保存 ${doubao ? "豆包语音" : "ElevenLabs"} API Key。`;
+    el.hidden = currentKey().configured;
+    if (doubao) {
+      el.querySelector(".verdict span").textContent = "请先在顶部模型设置中保存豆包语音 API Key。";
       el.querySelector("a").hidden = true;
       el.querySelector("[data-model-settings]").hidden = false;
     }
   });
   document.querySelectorAll("[data-gated]").forEach((el) => {
-    el.hidden = !currentKey().configured || (!!el.closest("#pg-clone") && !cloneable) || (el.id === "flashStudio" && (eleven || doubao));
+    el.hidden = !currentKey().configured || (el.id === "qwenStudio" && doubao);
   });
-  $("eStudio").hidden = !eleven || !S.elevenKey.configured;
   $("dStudio").hidden = !doubao || !S.doubaoKey.configured;
-  $("cModelGate").hidden = cloneable;
   Home.renderKey();
-  if (bailian && k.configured && !was) Voices.loadMine();
+  if (!doubao && k.configured && !was) Voices.loadMine();
 }
 function barInfo() {
   const el = $("barInfo");
-  if (S.page === "voices" && !S.settings.model.endsWith("-next")) el.innerHTML = `已收藏 <b>${isEleven(S.settings.model) ? Eleven.count() : isDoubao(S.settings.model) ? Doubao.count() : S.favorites.length}</b>`;
-  else if (S.page === "clone" && (isBailianVoice(S.settings.model) || isDoubao(S.settings.model)) && currentKey().configured) el.innerHTML = `<b>0${Clone.stepNo()}</b> / 04`;
+  if (S.page === "voices") el.innerHTML = `已收藏 <b>${isDoubao(S.settings.model) ? Doubao.count() : S.favorites.length}</b>`;
+  else if (S.page === "clone" && currentKey().configured) el.innerHTML = `<b>0${Clone.stepNo()}</b> / 04`;
   else el.textContent = "";
 }
 
@@ -1121,15 +1051,15 @@ $("finish").addEventListener("click", async () => {
   document.querySelectorAll("audio, video").forEach((a) => a.pause());
   await post("/done").catch(() => {});
   S.closed = true;
-  const eleven = isEleven(S.settings.model), doubao = isDoubao(S.settings.model), next = S.settings.model.endsWith("-next"), key = currentKey();
-  const favs = eleven ? Eleven.favorites() : doubao ? Doubao.favorites() : S.favorites.map((id) => ({ voice: id, name: Voices.nameOf(id) }));
+  const doubao = isDoubao(S.settings.model), key = currentKey();
+  const favs = doubao ? Doubao.favorites() : S.favorites.map((id) => ({ voice: id, name: Voices.nameOf(id) }));
   $("xList").innerHTML =
-    `<li><span class="mark ${key.configured ? "pass" : "na"}">${eleven ? "ElevenLabs" : doubao ? "豆包语音" : "百炼"} API Key</span><span>${key.configured ? `已配置 ${esc(key.masked)}` : "还没有配置 API Key，下次打开时继续配置。"}</span></li>` +
-    (next ? `<li><span class="mark na">声音描述</span><span>${esc(S.settings.description || "未设置")}</span></li>` : favs.length
+    `<li><span class="mark ${key.configured ? "pass" : "na"}">${doubao ? "豆包语音" : "百炼"} API Key</span><span>${key.configured ? `已配置 ${esc(key.masked)}` : "还没有配置 API Key，下次打开时继续配置。"}</span></li>` +
+    (favs.length
       ? favs.map((v, i) => `<li><span class="mark ${i === 0 ? "pass" : "na"}">${i === 0 ? "默认" : `第 ${i + 1} 位`}</span><span>${esc(v.name)}</span><code>${esc(v.voice)}</code></li>`).join("")
-      : `<li><span class="mark na">未收藏</span><span>${eleven ? "请在选音色页收藏 ElevenLabs 音色。" : doubao ? "还没有收藏音色，合成时用内置默认音色「团子 3.0」。" : "还没有收藏音色，合成时用本模型的内置默认音色。"}</span></li>`);
-  $("xMark").textContent = next ? "Next · 描述声音" : favs.length ? `已收藏 ${favs.length} 个` : "已保存";
-  $("xNote").textContent = next ? "工作台已关闭，可以关掉这个页面，回到对话。Next 继续使用顶部保存的声音描述。" : "工作台已关闭，可以关掉这个页面，回到对话。以后不指定音色时，用当前模型收藏里的第 1 个。";
+      : `<li><span class="mark na">未收藏</span><span>${doubao ? "还没有收藏音色，合成时用内置默认音色「团子 3.0」。" : "还没有收藏音色，合成时用本模型的内置默认音色。"}</span></li>`);
+  $("xMark").textContent = favs.length ? `已收藏 ${favs.length} 个` : "已保存";
+  $("xNote").textContent = "工作台已关闭，可以关掉这个页面，回到对话。以后不指定音色时，用当前模型收藏里的第 1 个。";
   PAGES.forEach((p) => { $(`pg-${p}`).hidden = true; });
   $("pg-closed").hidden = false;
   document.querySelector(".bar .left").style.visibility = "hidden";
@@ -1142,8 +1072,8 @@ const Home = (() => {
   let deps = {}, platform = "";
 
   function renderKey() {
-    const k = currentKey(), eleven = isEleven(S.settings.model), doubao = isDoubao(S.settings.model);
-    $("hKeyTitle").closest(".keypanel").hidden = eleven || doubao;
+    const k = currentKey(), doubao = isDoubao(S.settings.model);
+    $("hKeyTitle").closest(".keypanel").hidden = doubao;
     $("hKeyMark").textContent = k.configured ? "已配置" : "未配置";
     $("hKeyMark").className = `mark ${k.configured ? "pass" : "na"}`;
     $("hKeyDone").hidden = !k.configured;
@@ -1153,17 +1083,14 @@ const Home = (() => {
       ? (k.env_conflict ? "已保存到 ~/.dashscope_key，本次已改用新 Key。但环境变量 DASHSCOPE_API_KEY 里还是另一个 Key，它会优先生效，请从 shell 配置里删掉它。" : "来自环境变量 DASHSCOPE_API_KEY。")
       : `保存在 ${k.path}${k.loose ? "。⚠ 文件权限过宽，重新保存一次会改为仅本人可读。" : "，仅本人可读。"}`;
     $("hTitle").textContent = k.configured ? "可以开始了" : "先配好 API Key";
-    $("hLead").textContent = eleven
-      ? "ElevenLabs 使用独立的 Key 与音色库，请在顶部模型设置中配置 Key，再到「选音色」试听和收藏。"
-      : doubao ? "Doubao-Seed-TTS-3.0 使用火山引擎豆包语音的独立 Key 与音色，请在顶部模型设置中保存 Key，再到「选音色」试听和收藏。"
-      : S.settings.model.endsWith("-next") ? "Next 按顶部保存的声音描述生成配音，请在模型设置中配置业务空间 ID 与声音描述，不使用录音复刻。"
+    $("hLead").textContent = doubao ? "Doubao-Seed-TTS-3.0 使用火山引擎豆包语音的独立 Key 与音色，请在顶部模型设置中保存 Key，再到「选音色」试听和收藏。"
       : k.configured ? "API Key 已就绪。挑一个音色，或者复刻你自己的声音；之后回到对话里，把文案交给助手配音。"
-      : "Qwen-Audio-4 / Flash / Plus 使用北京地域百炼 API Key。第一次用，先花两分钟在百炼控制台创建一个 API Key。";
+      : "Qwen-Audio-4 使用北京地域百炼 API Key。第一次用，先花两分钟在百炼控制台创建一个 API Key。";
     renderEnv();
   }
   // 停在「开始」时轮询:助手在对话里执行 key --clipboard 保存或更换 key 后,这里自动更新
   setInterval(async () => {
-    if (document.hidden || S.closed || S.page !== "home" || isExternal(S.settings.model)) return;
+    if (document.hidden || S.closed || S.page !== "home" || isDoubao(S.settings.model)) return;
     const r = await get("/key").catch(() => null);
     if (r && (r.key.configured !== S.key.configured || r.key.masked !== S.key.masked)) { setKey(r.key); msg($("hKeyMsg"), ""); }
   }, 2500);
@@ -1173,7 +1100,7 @@ const Home = (() => {
     $("hEnv").innerHTML =
       row("Python 依赖 dashscope", deps.dashscope, "已安装", "回到对话里说「安装依赖」，助手会用阿里云 PyPI 镜像装好。") +
       row("音频工具 ffmpeg", deps.ffmpeg, "已安装", "合成后的音频要用它转码。macOS 用 brew install ffmpeg 安装。") +
-      row(isEleven(S.settings.model) ? "ElevenLabs API Key" : isDoubao(S.settings.model) ? "豆包语音 API Key" : "百炼 API Key", currentKey().configured, "已配置", isExternal(S.settings.model) ? "在顶部模型设置中配置。" : "按上面三步创建并保存。", "未配置");
+      row(isDoubao(S.settings.model) ? "豆包语音 API Key" : "百炼 API Key", currentKey().configured, "已配置", isDoubao(S.settings.model) ? "在顶部模型设置中配置。" : "按上面三步创建并保存。", "未配置");
   }
   async function save(body) {
     $("hFromClip").disabled = $("hSave").disabled = true;
@@ -1211,146 +1138,6 @@ const Home = (() => {
       $("hSayRow").hidden = platform !== "darwin";
     },
     enter() { renderEnv(); },
-  };
-})();
-
-// ================= ElevenLabs：独立密钥与音色收藏 =================
-const Eleven = (() => {
-  let key = {}, favorites = [], voices = [], loaded = false, loading = false;
-  const takes = new Map(), audio = $("eAudio");
-  function keyInfo() { $("elevenKeyStatus").textContent = key.configured ? `已配置 ${key.masked}（${key.source === "env" ? "环境变量" : "本机文件"}）` : "尚未配置"; }
-  const accessText = v => ({free_plan: "Free 套餐可试", paid_plan: "Free 不可用 · 需付费套餐", unknown: "套餐要求待确认"}[v?.api_access] || "套餐要求待确认");
-  const primaryLanguage = v => `主要语言：${v?.language_label||"待确认"}`;
-  function chineseText(v) {
-    const models = v?.chinese_verified_models;
-    if (!Array.isArray(models)) return "中文验证：待刷新";
-    if (models.includes(S.settings.model)) return "中文验证：当前模型有记录";
-    return models.length ? "中文验证：仅其他模型有记录" : "中文验证：无记录";
-  }
-  function render() {
-    const current = $("eVoice").value;
-    const all = [...favorites.map(f=>voices.find(v=>v.voice===f.voice)||f), ...voices.filter(v => !favorites.some(f => f.voice === v.voice))];
-    const scope = $("eScope").value, q = $("eQ").value.trim().toLowerCase(), gender = $("eGender").value;
-    const groups = [["all", "全部", all.length], ["favorites", "已收藏", favorites.length], ["free_plan", "免费套餐可试", all.filter(v=>v.api_access==="free_plan").length], ["paid_plan", "API 需付费", all.filter(v=>v.api_access==="paid_plan").length], ["unknown", "资格待确认", all.filter(v=>!v.api_access||v.api_access==="unknown").length]];
-    $("eTabs").innerHTML = groups.map(([id,name,n])=>`<button class="tab" data-scope="${id}" aria-pressed="${id===scope}">${name}<b>${n}</b></button>`).join("");
-    const list = all.filter(v=>scope === "all" || (scope === "favorites" ? favorites.some(f=>f.voice===v.voice) : (v.api_access||"unknown") === scope))
-      .filter(v=>!$("eFreeOnly").checked || v.api_access === "free_plan")
-      .filter(v=>(!gender || v.gender===gender) && (!q || `${v.name} ${primaryLanguage(v)} ${chineseText(v)} ${(v.chinese_verified_models||[]).join(" ")} ${accessText(v)} ${v.trait_zh||""} ${v.description||""} ${v.voice}`.toLowerCase().includes(q)));
-    $("eVoice").innerHTML = list.length ? list.map(v => `<option value="${esc(v.voice)}">[${esc(primaryLanguage(v))}] [${esc(chineseText(v))}] [${accessText(v)}] ${esc(v.name)}${favorites[0]?.voice === v.voice ? " · 默认" : favorites.some(f=>f.voice===v.voice) ? " · 已收藏" : ""}</option>`).join("") : '<option value="">暂无符合条件的音色，请切换全部账号音色或取消免费筛选</option>';
-    if (list.some(v => v.voice === current)) $("eVoice").value = current;
-    $("eList").innerHTML = list.length ? list.map(v=>{
-      const ord=favorites.findIndex(f=>f.voice===v.voice), take=takes.get(takeKey(v.voice));
-      return `<li class="row" role="option" id="er-${esc(v.voice)}" data-voice="${esc(v.voice)}" aria-selected="${v.voice===$("eVoice").value}"><div class="who"><span class="name">${esc(v.name.split(" - ")[0])}</span><span class="gender">${v.gender==="male"?"男":v.gender==="female"?"女":v.gender==="neutral"?"中性":""}</span><span class="trait">${esc(v.trait_zh||"暂无中文描述")}</span></div><div class="side"><span class="take">${take?`${take.duration.toFixed(1)}s`:""}</span><span class="ord ${ord<0?"blank":""}" ${ord>=0?`aria-label="收藏第 ${ord+1} 位"`:'aria-hidden="true"'}>${ord>=0?ord+1:""}</span></div><div class="voice-meta">${esc(primaryLanguage(v))} · ${accessText(v)}<br>${esc(chineseText(v))}</div></li>`;
-    }).join("") : '<li class="empty">暂无符合条件的音色。可切换「全部」、清除搜索或刷新账号音色。</li>';
-    status(); barInfo();
-  }
-  const takeKey = voice => `${S.settings.model}\n${voice}\n${$("eText").value.trim()}`;
-  function showTake() {
-    const take=takes.get(takeKey($("eVoice").value));
-    if (take) { if (audio.getAttribute("src")!==take.audio) { audio.pause(); audio.src=take.audio; } }
-    else if (audio.getAttribute("src")) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
-    syncPlayer();
-  }
-  function status() {
-    const id = $("eVoice").value, i = favorites.findIndex(v => v.voice === id);
-    const v = voices.find(v=>v.voice===id)||favorites.find(v=>v.voice===id);
-    $("eName").textContent = v ? v.name.split(" - ")[0] : "请选择音色";
-    $("eFacts").textContent = v ? `${primaryLanguage(v)} · ${v.trait_zh||"暂无中文描述"}` : "先在左侧选择音色；未配置 Key 时请展开顶部模型设置。";
-    $("eLanguage").textContent = v ? `${chineseText(v)}${v.chinese_verified_models?.length ? `\n验证模型：${v.chinese_verified_models.join("、")}` : ""}\n主要语言不限制朗读语种；其他模型的验证不代表当前模型已验证，无记录也不代表不能读中文。` : "";
-    $("eId").textContent = id;
-    $("eAccess").textContent = v ? `${accessText(v)}。仅为音色套餐资格标注，未核验账号套餐；模型权限与剩余额度以 API 返回为准，生成消耗额度。` : "";
-    $("eFavStatus").className = `mark ${i===0?"pass":"na"}`;
-    $("eFavStatus").textContent = i === 0 ? "默认音色 · 鼠标朗读使用此声音" : i > 0 ? `收藏第 ${i+1} 位` : "尚未收藏";
-    $("eAdd").disabled = !id || i >= 0;
-    $("eDefault").disabled = !id || i === 0;
-    $("eRemove").disabled = i < 0;
-    $("eListen").disabled = loading || !id || !key.configured;
-    $("eAdd").hidden = i >= 0; $("eRemove").hidden = i < 0;
-    $("eTextCount").textContent = `${[...$("eText").value].length} / 200`;
-    $("eList").querySelectorAll(".row").forEach(row=>row.setAttribute("aria-selected",row.dataset.voice===id));
-    $("eList").setAttribute("aria-activedescendant",id?`er-${id}`:"");
-    showTake();
-  }
-  async function refresh() {
-    if (loading) return;
-    loading = true; $("eRefresh").disabled = true;
-    busy($("eMsg"), "正在读取 ElevenLabs 账号音色，不提交合成…");
-    const r = await get("/eleven-voices").catch(offline);
-    loading = false; $("eRefresh").disabled = false;
-    if (r.error) { msg($("eMsg"), r.error, "err"); return; }
-    voices = r.voices; favorites = r.favorites; loaded = true;
-    render(); msg($("eMsg"), "");
-  }
-  async function fav(action) {
-    const v = [...voices,...favorites].find(v=>v.voice===$("eVoice").value);
-    if (!v) return;
-    const r = await post("/eleven-fav", {...v, action}).catch(offline);
-    if (r.error) { msg($("eFavMsg"), r.error, "err"); return; }
-    favorites = r.favorites; render(); msg($("eFavMsg"), "已保存到 ElevenLabs 本地收藏。", "ok");
-  }
-  function syncPlayer() {
-    const d = isFinite(audio.duration) ? audio.duration : 0;
-    $("ePlayer").classList.toggle("empty", !audio.getAttribute("src"));
-    $("ePlayer").querySelector(".time").textContent = `${fmt(audio.currentTime || 0)} / ${fmt(d)}`;
-    $("ePlayer").querySelector(".groove i").style.transform = `scaleX(${d ? audio.currentTime/d : 0})`;
-    $("ePlay").innerHTML = `<svg><use href="#i-${audio.paused ? "play" : "pause"}"/></svg>`;
-    $("ePlay").disabled = !audio.getAttribute("src");
-    $("eList").querySelectorAll(".row").forEach(row=>{
-      row.classList.toggle("playing",row.dataset.voice===$("eVoice").value && !audio.paused);
-      row.style.setProperty("--p",d?audio.currentTime/d:0);
-    });
-  }
-  $("ePlay").addEventListener("click", ()=> audio.paused ? audio.play().catch(()=>{}) : audio.pause());
-  ["play", "pause", "ended", "timeupdate", "loadedmetadata", "emptied"].forEach(ev=>audio.addEventListener(ev,syncPlayer));
-  $("ePlayer").querySelector(".groove").addEventListener("click", e=>{if(isFinite(audio.duration)){const r=e.currentTarget.getBoundingClientRect();audio.currentTime=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*audio.duration;}});
-  $("eVoice").addEventListener("change", status);
-  $("eFreeOnly").addEventListener("change", render);
-  $("eScope").addEventListener("change", render);
-  $("eText").addEventListener("input", render);
-  $("eQ").addEventListener("input", render);
-  $("eGender").addEventListener("change", render);
-  $("eTabs").addEventListener("click",e=>{const b=e.target.closest("[data-scope]");if(b){$("eScope").value=b.dataset.scope;$("eFreeOnly").checked=false;render();}});
-  $("eList").addEventListener("click",e=>{const row=e.target.closest(".row");if(row){$("eList").focus({preventScroll:true});$("eVoice").value=row.dataset.voice;status();}});
-  $("eList").addEventListener("keydown",e=>{
-    const rows=[...$("eList").querySelectorAll(".row")], i=rows.findIndex(row=>row.dataset.voice===$("eVoice").value);
-    if(e.key==="Enter"){e.preventDefault();$("eListen").click();}
-    else if(rows.length && ["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();const row=rows[Math.max(0,Math.min(rows.length-1,i+(e.key==="ArrowDown"?1:-1)))];$("eVoice").value=row.dataset.voice;status();row.scrollIntoView({block:"nearest"});}
-  });
-  $("eRefresh").addEventListener("click", refresh);
-  $("eAdd").addEventListener("click", ()=>fav("add"));
-  $("eDefault").addEventListener("click", ()=>fav("default"));
-  $("eRemove").addEventListener("click", ()=>fav("rm"));
-  $("saveElevenKey").addEventListener("click", async ()=>{
-    const value = $("elevenKey").value.trim();
-    if (!value) { msg($("elevenKeyMsg"), "请先粘贴 ElevenLabs API Key。", "err"); return; }
-    $("saveElevenKey").disabled = true; busy($("elevenKeyMsg"), "校验 Key 并读取音色…");
-    const r = await post("/eleven-key", {key: value}).catch(offline);
-    $("saveElevenKey").disabled = false;
-    if (r.error) { msg($("elevenKeyMsg"), r.error, "err"); return; }
-    $("elevenKey").value = ""; key=r.key; S.elevenKey=key; voices=r.voices; favorites=r.favorites; loaded=true;
-    $("eScope").value = favorites.length ? "favorites" : "all";
-    keyInfo(); render(); setKey(S.key); msg($("elevenKeyMsg"), "Key 已保存；选择 Eleven v4 后请再点「保存模型设置」。", "ok");
-  });
-  $("eListen").addEventListener("click", async ()=>{
-    const voice=$("eVoice").value, text=$("eText").value.trim();
-    if (!text || !voice || loading) return;
-    const cacheKey=`${S.settings.model}\n${voice}\n${text}`;
-    let r=takes.get(cacheKey);
-    if (!r) {
-      loading=true; $("eListen").disabled=true; busy($("eMsg"), `${S.settings.model === "eleven_v4_turbo" ? "Eleven v4 Turbo" : "Eleven v4"} 正在生成，完成后播放…`);
-      r=await post("/say", {voice,text,model:S.settings.model}).catch(offline);
-      loading=false; $("eListen").disabled=false;
-      if (!r.audio) { msg($("eMsg"), r.error || "合成失败", "err"); return; }
-      takes.set(cacheKey,r);
-    }
-    if (voice!==$("eVoice").value || text!==$("eText").value.trim()) return;
-    render(); audio.src=r.audio; audio.play().catch(()=>{}); msg($("eMsg"), "可重复播放，不再提交合成。", "ok");
-  });
-  return {
-    init(d) { key=d.eleven_key; favorites=d.eleven_favorites; voices=[...favorites]; $("eScope").value=favorites.length ? "favorites" : "all"; keyInfo(); render(); },
-    count: ()=>favorites.length,
-    favorites: ()=>favorites,
-    enter() { if (key.configured && !loaded) refresh(); },
   };
 })();
 
@@ -1523,9 +1310,8 @@ const Doubao = (() => {
 // ================= 选音色:同一句话逐个试听,收藏或设为默认 =================
 const Voices = (() => {
   // 分组顺序与 catalog 的 scene 一致;「我的复刻」「已收藏」是页面补的两组
-  const GROUPS = ["精品中文", "多语种与方言", "精品英文", "其他系统",
-    "社交陪伴", "有声书与旁白", "客服与助手", "体育解说", "英文", "童声"];  // 后一行是 Qwen-Audio-4 的分组
-  let modelPrefix = "qwen-audio-3.1-tts-flash-", textStore = "pick-text";
+  const GROUPS = ["社交陪伴", "有声书与旁白", "客服与助手", "体育解说", "英文", "童声"];
+  const modelPrefix = "qwen-audio-4-tts-", textStore = "pick-text-v4";  // 句子里可能有重音标记,不和豆包的共用
   let voices = [], selected = null, group = "全部", mineState = "idle", mineStale = false;
   const takes = new Map();  // `${voice}\n${text}\n${instr}\n${lang}` → {audio, duration}
 
@@ -1539,7 +1325,7 @@ const Voices = (() => {
     return voices.find((v) => v.voice === id) || { voice: id, name: id, gender: "", trait: "不在当前清单里", usage: "", lang: "", scene: "其他" };
   }
   async function loadMine() {
-    if (!isBailianVoice(S.settings.model) || mineState === "loading") return;
+    if (isDoubao(S.settings.model) || mineState === "loading") return;
     mineState = "loading"; mineStale = false; renderList();
     const m = await get("/mine").catch(() => ({ error: "network" }));
     voices = voices.filter((v) => v.scene !== "我的复刻");
@@ -1621,7 +1407,7 @@ const Voices = (() => {
     $("vListen").disabled = notReady || inflight;
     const row = rowOf(voice);
     if (scrollRow && row) row.scrollIntoView({ block: "nearest" });
-    if (scrollDesk && matchMedia("(max-width: 760px)").matches) document.querySelector("#flashStudio .desk").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (scrollDesk && matchMedia("(max-width: 760px)").matches) document.querySelector("#qwenStudio .desk").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function renderFav() {
     if (!selected) return;
@@ -1635,11 +1421,6 @@ const Voices = (() => {
   // 复刻音色的名称、创建时间到达后,只刷新试听台的身份信息
   function refreshDesk() {
     const v = byId(selected);
-    if (S.settings.model === "qwen-audio-3.1-tts-next") {
-      $("vName").textContent = "Next · 描述声音";
-      $("vFacts").textContent = `声音描述：${S.settings.description || "未设置"}`;
-      return;
-    }
     $("vName").innerHTML = `${esc(v.name)}${v.gender ? `<span>${esc(v.gender)}声</span>` : ""}`;
     const facts = v.scene === "我的复刻"
       ? ["用你的录音复刻", v.created && `创建于 ${v.created}`, v.status === "OK" ? "可用" : `状态 ${v.status || "未知"}`]
@@ -1705,7 +1486,7 @@ const Voices = (() => {
     const voice = selected, key = takeKey(voice);
     let t = takes.get(key);
     if (!t) {
-      inflight = true; $("vListen").disabled = true; busy($("vSayMsg"), S.settings.model.endsWith("-next") ? "Next 正在生成完整音频，可能需要数分钟…" : "正在合成，通常 1～2 秒…");
+      inflight = true; $("vListen").disabled = true; busy($("vSayMsg"), "正在合成，通常 1～2 秒…");
       const r = await post("/say", { voice, text, instruct: instr, lang: $("vLang").value, model: S.settings.model }).catch(offline);
       inflight = false;
       const cur = byId(selected);
@@ -1799,39 +1580,23 @@ const Voices = (() => {
     loadMine,
     nameOf: (id) => byId(id).name,
     init(d) {
-      modelPrefix = `${d.model}-`;
       voices = [...d.catalog].sort((a, b) => GROUPS.indexOf(a.scene) - GROUPS.indexOf(b.scene));
-      if (isV4(d.model)) textStore = "pick-text-v4";  // 重音标记只有它认,句子单独保存,不带到其他模型
       $("vText").value = store.get(textStore, d.sample);
       $("vInstr").value = store.get("pick-instr", "");
       initLanguages(d.languages);
       syncCounts();
       renderList();
-      const next = d.settings.model.endsWith("-next");
-      $("pg-voices").classList.toggle("next-mode", next);
-      $("pg-voices").classList.toggle("eleven-mode", isExternal(d.settings.model));
-      if (isExternal(d.settings.model)) return;
-      if (next) {
-        voices = [{voice: "next-description", name: "Next · 描述声音", scene: "其他系统"}];
-        $("vInstr").value = "";
-        $("vHint").textContent = "Next 按文字描述生成声音；可在顶部模型设置中修改声音描述。请直接输入要朗读的文字。";
-        syncCounts();
-      } else if (isV4(d.model)) {
-        $("vHint").textContent = "可写 [laughing]、[serious] 等标签；要重读的词写成 <strong>词语</strong>。方言在上面选，不用写进指令。";
-      } else if (d.model === "qwen-audio-3.1-tts-plus") {
-        $("vHint").textContent = "可写 [laughing]、[serious] 等标签；4 个旗舰系统音色与本模型复刻音色均支持自然语言与方言指令。";
-      }
-      select(next ? "next-description" : S.favorites[0] || voices[0].voice);
+      if (isDoubao(d.settings.model)) return;
+      select(S.favorites[0] || voices[0].voice);
     },
     onFavorites() { if (voices.length) { renderFav(); renderList(); } },
     // 复刻出新音色后标记过期,下次进入选音色时重新读取账号里的复刻音色
     markMineStale() { mineStale = true; },
     show(voice) { group = "我的复刻"; renderList(); if (voice) select(voice); },
     enter() {
-      if (isEleven(S.settings.model)) { Eleven.enter(); return; }
       if (isDoubao(S.settings.model)) { Doubao.enter(); return; }
       fitText();
-      if (!S.settings.model.endsWith("-next") && S.key.configured && (mineStale || mineState === "idle" || mineState === "error")) loadMine();
+      if (S.key.configured && (mineStale || mineState === "idle" || mineState === "error")) loadMine();
     },
   };
 })();
@@ -2207,9 +1972,8 @@ const Clone = (() => {
 
   return {
     init(d) {
-      const eleven = isEleven(d.model);
       $("cPassageMeta").textContent = isDoubao(d.model) ? "豆包复刻 · 需要 10～60 秒 · 先停一秒再开口"
-        : `${BAILIAN_NAMES[d.model] || "Flash"} 复刻 · 建议 10～20 秒 · 先停一秒再开口`;
+        : `Qwen-Audio-4 复刻 · 建议 10～20 秒 · 先停一秒再开口`;
       if (isDoubao(d.model)) {
         $("cBailianName").hidden = true; $("cDoubaoName").hidden = false; setDMode("postpaid");
         $("cDenoise").parentElement.lastChild.textContent = " 录音里有底噪时勾选：先降噪再复刻。房间安静就别勾。";
@@ -2219,12 +1983,6 @@ const Clone = (() => {
         $("cRedo").textContent = "不满意，重新录音";
         $("cDoneWhere").textContent = "回到对话里说「用我的声音读这段」就能用；以后在「选音色」的「账号音色」分组里也能找到它。";
       }
-      $("cModelTitle").textContent = eleven ? "当前模型不在本页复刻" : "当前模型不使用声音复刻";
-      $("cModelText").textContent = eleven
-        ? "本页支持百炼 Qwen-Audio-4、Flash、Plus 和豆包的声音复刻。使用 ElevenLabs 请在 ElevenLabs 控制台创建音色后前往「选音色」刷新，或在顶部切换模型。"
-        : "Next 直接按顶部模型设置中的文字描述生成声音，不需要录音复刻。如需复刻自己的声音，请在顶部切换为百炼 Qwen-Audio-4、Flash、Plus 或豆包。";
-      $("cModelVoices").hidden = !eleven;
-      $("cModelSettings").classList.toggle("primary", !eleven);
     },
     stepNo: () => STEPS[step],
     enter() { if (step === "grade") requestAnimationFrame(drawWave); },
@@ -2435,24 +2193,18 @@ const Say = (() => {
   S.platform = d.platform;
   $("navSay").hidden = d.platform !== "darwin";
   S.settings = d.settings;
-  S.elevenKey = d.eleven_key;
   S.doubaoKey = d.doubao_key;
   const modelName = {
     "qwen-audio-4-tts": "qwen-audio-4-tts · 方言、重音与时长控制",
-    "qwen-audio-3.1-tts-flash": "qwen-audio-3.1-tts-flash · 收藏音色",
-    "qwen-audio-3.1-tts-plus": "qwen-audio-3.1-tts-plus · 高清音色与复刻",
-    "qwen-audio-3.1-tts-next": "qwen-audio-3.1-tts-next · 文字描述声音",
-    eleven_v4: "eleven_v4 · Eleven v4 固定音色",
-    eleven_v4_turbo: "eleven_v4_turbo · Eleven v4 Turbo 低延迟",
     "doubao-seed-tts-3.0": "doubao-seed-tts-3.0 · 豆包固定音色与指令",
   };
   $("modelSummary").textContent = `默认模型：${modelName[d.settings.model]}（点击设置）`;
   $("modelSelect").value = d.settings.model;
-  $("workspaceId").value = d.settings.workspace_id;
-  $("nextDescription").value = d.settings.description;
   $("modelCurrent").textContent = `当前：${modelName[d.settings.model]} · 保存后同步用于试听及 gen / script / preview / say`;
-  $("eTitle").textContent = "试听台";
-  Eleven.init(d);
+  if (d.settings.retired_model) {
+    document.querySelector(".model-settings details").open = true;
+    msg($("modelMsg"), `原来的默认模型 ${d.settings.retired_model} 已不再支持，现在改用 Qwen-Audio-4。点「保存模型设置」确认后，这条提示就不再出现。`, "warn");
+  }
   Doubao.init(d);
   const readLimits = {...d.settings.read_limits};
   let limitModel = d.settings.model;
@@ -2460,12 +2212,8 @@ const Say = (() => {
     const model = $("modelSelect").value;
     $("readMax").max = d.read_limit_caps[model];
     $("readMax").value = readLimits[model] ?? 1500;
-    $("readMaxHint").textContent = `可设置 1～${d.read_limit_caps[model]} 字。${model.endsWith("-next") ? "Next 为声音描述预留空间；音频仍受 120 秒限制，增加字数不保证能读完。" : isEleven(model) ? "Eleven 使用本插件保守的 2000 字符接口上限；更长文本需另行分段。" : isDoubao(model) ? "豆包单次提交上限为 10000 字符，按字符计费，1 个汉字计 2 个字符；长文等待时间与费用会增加。" : isV4(model) ? "Qwen-Audio-4 单次提交上限为 20000 字符，按字符计费，1 个汉字计 2 个字符；长文等待时间与费用会增加。" : model === "qwen-audio-3.1-tts-plus" ? "Plus 上限按单次提交 20000 字符控制，按字符计费；长文等待时间与费用会增加。" : "Flash 上限按单次提交 20000 字符控制；长文等待时间与费用会增加。"}`;
-    $("v4Fields").hidden = !isV4(model);
-    $("flashFields").hidden = model !== "qwen-audio-3.1-tts-flash";
-    $("plusFields").hidden = model !== "qwen-audio-3.1-tts-plus";
-    $("nextFields").hidden = !$("modelSelect").value.endsWith("-next");
-    $("elevenFields").hidden = !isEleven($("modelSelect").value);
+    $("readMaxHint").textContent = `可设置 1～${d.read_limit_caps[model]} 字。${isDoubao(model) ? "豆包单次提交上限为 10000 字符，按字符计费，1 个汉字计 2 个字符；长文等待时间与费用会增加。" : "Qwen-Audio-4 单次提交上限为 20000 字符，按字符计费，1 个汉字计 2 个字符；长文等待时间与费用会增加。"}`;
+    $("qwenFields").hidden = isDoubao(model);
     $("doubaoFields").hidden = !isDoubao($("modelSelect").value);
   }
   modelFields();
@@ -2478,8 +2226,7 @@ const Say = (() => {
     e.preventDefault();
     $("saveModel").disabled = true;
     readLimits[$("modelSelect").value] = Number($("readMax").value);
-    const r = await post("/settings", {model: $("modelSelect").value, workspace_id: $("workspaceId").value,
-      description: $("nextDescription").value, read_limits: readLimits}).catch(offline);
+    const r = await post("/settings", {model: $("modelSelect").value, read_limits: readLimits}).catch(offline);
     $("saveModel").disabled = false;
     if (r.error) { msg($("modelMsg"), r.error, "err"); return; }
     location.reload();

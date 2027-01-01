@@ -1,7 +1,7 @@
 {
   "name": "bailian-tts",
-  "version": "2.18.2",
-  "description": "阿里百炼 Qwen-Audio-4 / 3.1 语音合成：自然语言指令与文本内情感标签控制语气，Qwen-Audio-4 支持方言、目标时长与重音，按脚本批量生成配音与字幕、复刻自己的声音。跨 Claude Code、Codex 与 Pi。",
+  "version": "3.0.0",
+  "description": "用阿里百炼 qwen-audio-4-tts（默认）或火山引擎豆包 doubao-seed-tts-3.0 合成语音：自然语言指令与文本内标签控制语气，Qwen-Audio-4 支持方言、目标时长与重音，豆包支持单独调音高；可按脚本批量输出配音与字幕、复刻声音及选中朗读。跨 Claude Code、Codex 与 Pi。",
   "author": {
     "name": "legdonkey",
     "url": "https://github.com/legdonkey"
@@ -21,8 +21,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "bailian-tts",
-    "shortDescription": "用阿里百炼 Qwen-Audio-TTS 生成配音、字幕和复刻音色",
-    "longDescription": "用 qwen-audio-4-tts / qwen-audio-3.1-tts-flash / qwen-audio-3.1-tts-plus 把文案合成自然语音：Qwen-Audio-4 支持 33 个系统音色，并支持指定方言与语种、目标时长和重音；Flash 支持 68 个系统音色，Plus 支持 4 个旗舰系统音色，三者各自独立收藏与声音复刻；均支持自然语言指令与文本内 [excited]、[laughing] 等标签。可试听音色、单段生成 wav、按脚本批量生成并输出 SRT 字幕与拼接音轨，也能选中朗读；复刻音色与目标模型强绑定，不跨模型混用。",
+    "shortDescription": "用百炼 Qwen-Audio-4 或豆包 TTS 3.0 生成配音、字幕和复刻音色",
+    "longDescription": "用阿里百炼 qwen-audio-4-tts（默认）或火山引擎豆包 doubao-seed-tts-3.0 把文案合成自然语音：Qwen-Audio-4 提供 33 个系统音色，支持方言与语种、目标时长、重音和 30 个标签；豆包提供 69 个预置音色和 82 个标签，可单独调音高。两者均支持自然语言指令、声音复刻与独立收藏，可试听音色、单段生成 wav、按脚本批量输出 SRT 字幕与拼接音轨，也能在 macOS 上选中朗读。",
     "developerName": "legdonkey",
     "category": "Media",
     "capabilities": [
