@@ -33,7 +33,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 ### Scope
 
-选音色页 `skills/bailian-tts/assets/pick_ui.html`，visitor mode：Operate。由 `tts.py pick-ui` 在 127.0.0.1 提供。用户（作者本人与业务同事）在 qwen-audio-3.1-tts-flash 的 68 个系统音色和本模型可用的复刻音色里，用同一句话逐个试听、对比，挑出收藏与默认音色。用户确认：左列表 + 右试听台；不用官方样音（保持零外部资源），全部现场合成，同一音色同一句子在本次会话里只合成一次；包含复刻音色。风格与 clone-ui 保持一致（压暗录音棚、石墨香槟、仅暗色），不新增视觉世界。
+选音色页 `skills/bailian-tts/assets/pick_ui.html`，visitor mode：Operate。由 `tts.py pick-ui` 在 127.0.0.1 提供。用户（作者本人与业务同事）在当前模型（Qwen-Audio-4 的 33 个系统音色或豆包 TTS 3.0 的 69 个预置音色）和本模型可用的复刻音色里，用同一句话逐个试听、对比，挑出收藏与默认音色。用户确认：左列表 + 右试听台；不用官方样音（保持零外部资源），全部现场合成，同一音色同一句子在本次会话里只合成一次；包含复刻音色。风格与 clone-ui 保持一致（压暗录音棚、石墨香槟、仅暗色），不新增视觉世界。
 
 ### Direction contract
 

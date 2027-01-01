@@ -4,24 +4,15 @@
 
 内容来自官方文档在 2026-12-04 的版本：[音频情感标签最佳实践](https://docs.volcengine.com/docs/doubao-voice/audio-emotion-tag-inline-best-practices)、[单向流式 HTTP 接口](https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming)、[语音指令与标签](https://docs.volcengine.com/docs/doubao-voice/doubao-text-to-speech-20-capability-introduction)。
 
-## 能用的手段
+## 音色
 
-| 手段 | 写法 | 作用范围 |
-| --- | --- | --- |
-| 表达指令 | `--instruct "…"`，脚本里 `@instruct …` | 整段。脚本里对之后各段一直有效，`@instruct` 留空清除 |
-| 预设情绪 | `--emotion neutral/happy/angry/sad/surprised/fearful/disgusted` | 整条命令。只对没有指令的段生效，会拼成「用开心的语气说话。」 |
-| 语速 | `--rate 0.5-2.0`，脚本里 `@rate …` | 整段 |
-| 音高、音量 | `--pitch 0.5-2.0`、`--volume 0-100` | 整条命令 |
-| 文本内标签 | 正文里写 `[happy]`、`[sighs]` | 控制类管到下一个控制类标签为止，副语言类只在当前位置插入一个声音 |
+- [doubao-voices.json](doubao-voices.json) 是官方[音色列表](https://docs.volcengine.com/docs/doubao-voice/voice-list-3-0-1)的快照，共 69 个预置音色：视频配音、通用、客服、教学、有声阅读、趣味口音、陪聊。按场景和语种挑一个用 `-v` 指定，或让用户在工作台「选音色」里试听并设为默认。
+- 只能用语音合成 3.0 的音色，2.0 / 1.0 音色和百炼音色都不能用。没有收藏时用「团子 3.0」`multi_female_tuanzi_v3_uranus_bigtts`。
+- **方言音色念书面语时仍像普通话。** 实测「安逸川妹 3.0」要把文案改成四川话的说法（如「莫迟到了哈」）才有口音，加「说四川话」的指令没有用。改文案要先征得用户同意；方言是硬要求时，建议用户换 Qwen-Audio-4。
 
-`--pitch` 和 `--volume` 沿用百炼的取值，脚本换算成豆包接口的单位后发送：
+## 音高和音量
 
-| 命令行 | 豆包接口 | 换算 |
-| --- | --- | --- |
-| `--pitch` 0.5～2.0，默认 1.0 | `pitch` -12～12 的整数，默认 0 | 按半音换算并取整：2.0 是 +12（高一个八度），0.5 是 -12，1.5 是 +7。约 1.06 倍才够 1 个半音，更小的改动不起作用 |
-| `--volume` 0～100，默认 50 | `volume` 0.5～2.0 倍，默认 1.0 | 100 是 2 倍，75 是 1.41 倍，25 是 0.71 倍，0 是 0.5 倍。豆包最低只到一半音量，0 不是静音 |
-
-这两个参数对整条命令生效，不能逐段改。段内的局部变化用 `[low pitch]`、`[quiet]` 这类标签。
+`--pitch` 和 `--volume` 对整条命令生效，脚本换算成豆包的单位：音高 1.0 是原样，2.0 高一个八度，0.5 低一个八度，按半音取整，约 1.06 倍才够一个半音；音量 50 是原样，100 是 2 倍，0 是一半，不是静音。段内的变化用 `[low pitch]`、`[quiet]` 这类标签。
 
 ## 表达指令
 
@@ -76,17 +67,7 @@
 - 不要自造标签。清单外的方括号内容会被服务端删掉，不读出来，也不产生效果。
 - 只认英文方括号，不能嵌套，不能和 Markdown 语法套在一起。正文里的 Markdown 链接写法 `[文字](地址)` 会被破坏。
 - 正文较长时服务端会自动分轮合成，控制类标签对后面的轮次几乎不起作用。一段很长又要保持同一种表达时，拆成几行，每行开头重写标签，或改用 `@instruct`。
-- 标签不要照搬百炼的写法，常见差别：
-
-| 想要的效果 | 豆包 | 百炼 3.1 Flash / 3.1 Plus |
-| --- | --- | --- |
-| 插入一声笑 | `[laughs]` | `[laughing]` |
-| 边笑边说 | `[laughing]` | 没有对应标签 |
-| 耳语 | `[whispering]` | `[whispers]` |
-| 很慢 | `[very slow]` | `[very slowly]` |
-| 叹气 | `[sighs]` | `[sighing]` |
-| 倒吸气 | `[gasps]` | `[gasp]` |
-| 咳嗽 | `[coughs]` | `[cough]` |
+- 标签不要照搬 Qwen-Audio-4 的写法：插入一声笑是 `[laughs]`，`[laughing]` 是边笑边说；耳语是 `[whispering]`，叹气是 `[sighs]`，很慢是 `[very slow]`。
 
 ## 脚本示例
 

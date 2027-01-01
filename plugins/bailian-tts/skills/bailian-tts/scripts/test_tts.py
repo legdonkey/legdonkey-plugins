@@ -1,4 +1,4 @@
-"""模型配置、Flash / Plus / Qwen-Audio-4 音色隔离与合成请求契约测试，全部离线。"""
+"""模型配置、音色校验与合成请求契约测试，全部离线。"""
 import importlib.util
 from contextlib import nullcontext
 import io
@@ -18,17 +18,18 @@ tts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tts)
 
 
+CLONE = tts.MODEL + "-ygd-" + "a" * 32
+OLD_CLONE = "qwen-audio-3.1-tts-flash-ygd-" + "b" * 32
+RETIRED = ("qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-plus", "qwen-audio-3.1-tts-next", "eleven_v4", "eleven_v4_turbo")
+
+
 class ModelTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         for module, name, filename in ((tts, "SETTINGS_PATH", "settings.json"),
                                        (tts, "FAV_PATH", "favorites.txt"),
-                                       (tts, "PLUS_FAV_PATH", "plus-favorites.txt"),
-                                       (tts, "V4_FAV_PATH", "v4-favorites.txt"),
                                        (tts, "KEY_PATH", "bailian.key"),
-                                       (tts.eleven, "KEY_PATH", "elevenlabs.key"),
-                                       (tts.eleven, "FAV_PATH", "elevenlabs-favorites.json"),
                                        (tts.doubao, "KEY_PATH", "doubao.key"),
                                        (tts.doubao, "CLONE_PATH", "doubao-clones.json"),
                                        (tts.doubao, "FAV_PATH", "doubao-favorites.json")):
@@ -52,28 +53,16 @@ class ModelTestBase(unittest.TestCase):
 
 class ModelTests(ModelTestBase):
     def test_generation_dispatches_selected_model(self):
-        for model in tts.READ_LIMIT_CAPS:
+        for model, expected in ((tts.MODEL, b"qwen"), (tts.doubao.MODEL, b"doubao")):
             args = SimpleNamespace(synth_settings={"model": model}, rate=1.0, pitch=1.0, volume=50)
-            with self.subTest(model=model), patch.object(tts, "synth", return_value=b"flash") as flash, \
-                    patch.object(tts, "synth_next", return_value=b"next") as next_call, \
-                    patch.object(tts.eleven, "synth", return_value=b"eleven") as eleven_call, \
-                    patch.object(tts.doubao, "synth", return_value=b"doubao") as doubao_call, \
+            with self.subTest(model=model), patch.object(tts, "synth", return_value=b"qwen") as qwen, \
+                    patch.object(tts.doubao, "synth", return_value=b"doubao") as doubao, \
                     patch.object(tts, "normalize") as normalize, patch.object(tts, "duration", return_value=1):
                 tts.synth_to_file("voice123", "你好", None, args, "out.wav")
-                expected = {tts.NEXT_MODEL: b"next", tts.doubao.MODEL: b"doubao", **dict.fromkeys(tts.eleven.MODELS, b"eleven")}.get(model, b"flash")
                 normalize.assert_called_once_with(expected, "out.wav")
-                self.assertEqual(flash.call_count + next_call.call_count + eleven_call.call_count + doubao_call.call_count, 1)
-                if model in tts.BAILIAN_VOICE_MODELS:
-                    flash.assert_called_once_with("voice123", "你好", None, 1.0, 1.0, 50, model)
-
-    def test_generation_cli_uses_model_favorites(self):
-        for command, extra in (("gen", ["--text", "你好", "--out", "out.wav"]), ("preview", []), ("script", ["input.txt", "--out-dir", "dub"])):
-            for model, voice in ((tts.NEXT_MODEL, ""), (tts.eleven.MODEL, "eleven123"), (tts.eleven.TURBO_MODEL, "eleven123")):
-                with self.subTest(command=command, model=model), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts.eleven, "favorites", return_value=[{"voice": "eleven123"}]), patch.object(tts, "default_voice") as flash, patch.object(tts, "cmd_" + command) as handler, patch.object(sys, "argv", ["tts.py", command, *extra]):
-                    tts.main()
-                    self.assertEqual(handler.call_args.args[0].voice, voice)
-                    self.assertEqual(handler.call_args.args[0].synth_settings["model"], model)
-                    flash.assert_not_called()
+                self.assertEqual(qwen.call_count + doubao.call_count, 1)
+                if model == tts.MODEL:
+                    qwen.assert_called_once_with("voice123", "你好", None, 1.0, 1.0, 50, None, None)
 
     def test_doubao_cli_default_and_favorite(self):
         tts.save_settings({"model": tts.doubao.MODEL})
@@ -97,7 +86,8 @@ class ModelTests(ModelTestBase):
                 (voice, "甲" * 10001, None, {}, "单段正文不能超过 10000 字符"),
                 (voice, "甲", "轻" * 51, {}, "指令过长"),
                 (tts.DEFAULT_VOICE, "甲", None, {}, "不能使用百炼音色 ID"),
-                (tts.PLUS_MODEL + "-clone", "甲", None, {}, "不能使用百炼音色 ID")):
+                (OLD_CLONE, "甲", None, {}, "不能使用百炼音色 ID"),
+                ("longanhuan_v3.1", "甲", None, {}, "不能使用百炼音色 ID")):
             with self.subTest(expected=expected, change=change), self.assertRaisesRegex(SystemExit, expected):
                 tts.validate_synthesis(vid, text, instr, SimpleNamespace(**{**vars(args), **change}))
         source = Path(self.tmp.name) / "script.txt"
@@ -146,116 +136,90 @@ class ModelTests(ModelTestBase):
             self.assertIn("当前收藏:custom-doubao(默认 custom-doubao)", out.getvalue())
             self.assertNotIn("offline-test-key", out.getvalue())
 
-    def test_incompatible_options_fail_before_synthesis(self):
-        args = SimpleNamespace(synth_settings={"model": tts.NEXT_MODEL}, rate=1.0, pitch=1.0, volume=50, emotion=None)
-        for voice, text, instr in (("longanhuan_v3.1", "你好", None), ("", "你好", "开心"), ("", "甲" * 2801, None)):
-            with self.assertRaises(SystemExit):
-                tts.validate_synthesis(voice, text, instr, args)
-        args.synth_settings["model"] = tts.eleven.MODEL
-        for voice in ("", "longanhuan_v3.1"):
-            with self.assertRaises(SystemExit):
-                tts.validate_synthesis(voice, "你好", None, args)
-        tts.validate_synthesis("eleven123", "你好", None, args)
-
     def test_script_preflight_and_manifest_model(self):
-        with tempfile.TemporaryDirectory() as root:
-            source = Path(root) / "script.txt"
-            source.write_text("第一段\n@instruct 开心\n第二段", encoding="utf-8")
-            args = SimpleNamespace(file=str(source), voice="eleven123", instruct=None, emotion=None, rate=1.0, pitch=1.0, volume=50, synth_settings={"model": tts.eleven.MODEL}, out_dir=root + "/dub", gap=0.3)
-            with patch.object(tts, "synth_to_file") as synth:
-                with self.assertRaises(SystemExit):
-                    tts.cmd_script(args)
-                synth.assert_not_called()
-            source.write_text("第一段\n第二段", encoding="utf-8")
-            def fake_audio(voice, text, instr, args, out):
-                with tts.wave.open(out, "wb") as wav:
-                    wav.setnchannels(1)
-                    wav.setsampwidth(2)
-                    wav.setframerate(24000)
-                    wav.writeframes(b"\x00\x00" * 240)
-                return 0.01
-            with patch.object(tts, "synth_to_file", side_effect=fake_audio):
-                tts.cmd_script(args)
-            manifest = json.loads((Path(args.out_dir) / "manifest.json").read_text())
-            self.assertEqual(manifest["model"], tts.eleven.MODEL)
-            self.assertEqual(len(manifest["segments"]), 2)
-            self.assertTrue((Path(args.out_dir) / "subtitles.srt").exists())
+        source, out = Path(self.tmp.name) / "script.txt", Path(self.tmp.name) / "dub"
+        source.write_text("第一段\n@voice longanhuan_v3.1\n第二段", encoding="utf-8")
+        args = SimpleNamespace(file=str(source), voice=tts.DEFAULT_VOICE, instruct=None, emotion=None, rate=1.0, pitch=1.0, volume=50, synth_settings={"model": tts.MODEL}, out_dir=str(out), gap=0.3)
+        with patch.object(tts, "synth_to_file") as synth, self.assertRaisesRegex(SystemExit, "属于旧模型"):
+            tts.cmd_script(args)
+        synth.assert_not_called()
+        source.write_text("第一段\n第二段", encoding="utf-8")
 
-    def test_local_ui_say_uses_settings_or_explicit_bailian_model(self):
+        def fake_audio(voice, text, instr, args, path):
+            with tts.wave.open(path, "wb") as wav:
+                wav.setparams((1, 2, 24000, 0, "NONE", ""))
+                wav.writeframes(b"\x00\x00" * 240)
+            return 0.01
+        with patch.object(tts, "synth_to_file", side_effect=fake_audio), patch.object(sys, "stdout", new=io.StringIO()):
+            tts.cmd_script(args)
+        manifest = json.loads((out / "manifest.json").read_text())
+        self.assertEqual((manifest["model"], len(manifest["segments"])), (tts.MODEL, 2))
+        self.assertTrue((out / "subtitles.srt").exists())
+
+    def test_local_ui_say_passes_settings_language_and_activation(self):
         ui = tts.LocalUI("studio.html")
         self.addCleanup(shutil.rmtree, ui.workdir)
-        for options, model in (({}, tts.MODEL), ({"settings": {"model": tts.PLUS_MODEL}}, tts.PLUS_MODEL),
-                               ({"model": tts.PLUS_MODEL}, tts.PLUS_MODEL),
-                               ({"settings": {"model": tts.NEXT_MODEL}, "model": tts.PLUS_MODEL}, tts.PLUS_MODEL),
-                               ({"settings": {"model": tts.eleven.MODEL}, "model": tts.MODEL}, tts.MODEL)):
+        for options, expected in (({}, (tts.MODEL, None, False)), ({"settings": {"model": tts.MODEL}, "lang": "zh-sh"}, (tts.MODEL, "zh-sh", False)),
+                                  ({"settings": {"model": tts.doubao.MODEL}, "activate": True}, (tts.doubao.MODEL, None, True))):
             def fake_audio(voice, text, instr, args, path):
-                self.assertEqual(args.synth_settings["model"], model)
+                self.assertEqual((args.synth_settings["model"], args.lang, args.activate), expected)
                 Path(path).write_bytes(b"audio")
                 return 1
-            with self.subTest(options=options), patch.object(tts, "synth_to_file", side_effect=fake_audio), patch.object(tts, "synth_next") as next_call, patch.object(tts.eleven, "synth") as eleven_call:
-                self.assertEqual(ui.say("longanhuan_v3.1", "你好", **options)[1], 1)
-                next_call.assert_not_called()
-                eleven_call.assert_not_called()
+            with self.subTest(options=options), patch.object(tts, "synth_to_file", side_effect=fake_audio):
+                self.assertEqual(ui.say("voice", "你好", **options)[1], 1)
 
-    def test_settings_roundtrip_and_environment(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(tts, "SETTINGS_PATH", root + "/settings.json"), patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(tts.load_settings()["model"], tts.MODEL)
-            for model in (tts.NEXT_MODEL, tts.PLUS_MODEL):
-                saved = tts.save_settings({"model": model, "workspace_id": "llm-test", "description": "沉稳女声"})
-                self.assertEqual(saved["model"], model)
-                self.assertEqual(saved, tts.load_settings())
-                self.assertEqual(saved["read_limits"][tts.PLUS_MODEL], 1500)
-                self.assertEqual(os.stat(tts.SETTINGS_PATH).st_mode & 0o777, 0o600)
-            with patch.dict(os.environ, {"SFM_WORKSPACE_ID": "llm-env"}):
-                self.assertEqual(tts.load_settings()["workspace_id"], "llm-env")
-            with self.assertRaises(ValueError):
-                tts.save_settings({"model": tts.NEXT_MODEL, "workspace_id": "https://bad", "description": "女声"})
-            self.assertEqual(tts.load_settings(), saved)
+    def test_settings_roundtrip(self):
+        self.assertEqual(tts.load_settings()["model"], tts.MODEL)
+        for model in (tts.doubao.MODEL, tts.MODEL):
+            saved = tts.save_settings({"model": model})
+            self.assertEqual(saved, {"model": model, "read_limits": {tts.MODEL: 1500, tts.doubao.MODEL: 1500}})
+            self.assertEqual(saved, tts.load_settings())
+            self.assertEqual(os.stat(tts.SETTINGS_PATH).st_mode & 0o777, 0o600)
+        for model in RETIRED:
+            with self.subTest(model=model), self.assertRaisesRegex(ValueError, "不支持的模型"):
+                tts.save_settings({"model": model})
+        self.assertEqual(tts.load_settings(), saved)
+
+    def test_retired_model_falls_back_with_notice_until_saved(self):
+        for model in RETIRED:
+            Path(tts.SETTINGS_PATH).write_text(json.dumps({"model": model, "workspace_id": "llm-x", "description": "女声", "read_limits": {model: 800, tts.doubao.MODEL: 900}}))
+            with self.subTest(model=model):
+                self.assertEqual(tts.load_settings(), {"model": tts.MODEL, "retired_model": model, "read_limits": {tts.MODEL: 1500, tts.doubao.MODEL: 900}})
+                with patch.object(tts, "cmd_gen") as gen, patch.object(sys, "argv", ["tts.py", "gen", "--text", "你好", "--out", "x.wav"]), patch.object(sys, "stderr", new=io.StringIO()) as err:
+                    tts.main()
+                self.assertEqual((gen.call_args.args[0].synth_settings["model"], gen.call_args.args[0].voice), (tts.MODEL, tts.DEFAULT_VOICE))
+                self.assertIn(f"原默认模型 {model} 已不再支持,改用 {tts.MODEL}", err.getvalue())
+        self.assertNotIn("retired_model", tts.save_settings({"model": tts.MODEL}))
 
     def test_per_model_read_limits_roundtrip_and_validation(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(tts, "SETTINGS_PATH", root + "/settings.json"), patch.dict(os.environ, {}, clear=True):
-            Path(tts.SETTINGS_PATH).write_text(json.dumps({"model": tts.MODEL}))
-            self.assertEqual(set(tts.load_settings()["read_limits"].values()), {1500})
-            base = {"model": tts.MODEL, "description": "女声", "workspace_id": ""}
-            tts.save_settings(dict(base, read_limits={tts.MODEL: 4000, tts.eleven.MODEL: 1000}))
-            saved = tts.save_settings(dict(base, read_limits={tts.eleven.TURBO_MODEL: 500, tts.PLUS_MODEL: 20000}))
-            self.assertEqual(saved["read_limits"][tts.MODEL], 4000)
-            self.assertEqual(saved["read_limits"][tts.eleven.MODEL], 1000)
-            self.assertEqual(saved["read_limits"][tts.eleven.TURBO_MODEL], 500)
-            self.assertEqual(saved["read_limits"][tts.PLUS_MODEL], 20000)
-            self.assertEqual(tts.save_settings(base), saved)
-            for limits in ([1], {"unsupported": 10}, {tts.MODEL: True}, {tts.MODEL: "10"}, {tts.MODEL: 1.5}, {tts.MODEL: 0}, {tts.PLUS_MODEL: 0}, {tts.PLUS_MODEL: 20001}, {tts.PLUS_MODEL: True}, {tts.eleven.MODEL: 2001}):
-                with self.subTest(limits=limits), self.assertRaises(ValueError):
-                    tts.save_settings(dict(base, read_limits=limits))
-                self.assertEqual(tts.load_settings(), saved)
+        base = {"model": tts.MODEL}
+        tts.save_settings(dict(base, read_limits={tts.MODEL: 4000}))
+        saved = tts.save_settings(dict(base, read_limits={tts.doubao.MODEL: 10000}))
+        self.assertEqual(saved["read_limits"], {tts.MODEL: 4000, tts.doubao.MODEL: 10000})
+        self.assertEqual(tts.save_settings(base), saved)
+        for limits in ([1], {"unsupported": 10}, {tts.MODEL: True}, {tts.MODEL: "10"}, {tts.MODEL: 1.5}, {tts.MODEL: 0}, {tts.MODEL: 20001}, {tts.doubao.MODEL: 10001}):
+            with self.subTest(limits=limits), self.assertRaises(ValueError):
+                tts.save_settings(dict(base, read_limits=limits))
+            self.assertEqual(tts.load_settings(), saved)
 
     def test_read_limit_configuration_and_cli_priority(self):
-        settings = {"model": tts.eleven.TURBO_MODEL, "read_limits": {tts.MODEL: 5000, tts.eleven.TURBO_MODEL: 800}}
+        settings = {"model": tts.doubao.MODEL, "read_limits": {tts.MODEL: 5000, tts.doubao.MODEL: 800}}
         self.assertEqual(tts.read_limit(settings), 800)
         self.assertEqual(tts.read_limit(settings, 1000), 1000)
         self.assertEqual(tts.read_limit({"model": tts.MODEL}), 1500)
-        plus = {"model": tts.PLUS_MODEL, "read_limits": {tts.PLUS_MODEL: 20000}}
-        self.assertEqual(tts.read_limit({"model": tts.PLUS_MODEL}), 1500)
-        self.assertEqual(tts.read_limit(plus), 20000)
-        self.assertEqual(tts.read_limit(plus, 1), 1)
-        for limit in (0, 20001, True, "100"):
+        for limit in (0, 10001, True, "100"):
             with self.subTest(limit=limit), self.assertRaises(ValueError):
-                tts.read_limit(plus, limit)
-        with self.assertRaises(ValueError):
-            tts.read_limit(settings, 0)
-        with self.assertRaises(ValueError):
-            tts.read_limit(settings, 2001)
+                tts.read_limit(settings, limit)
 
     def test_say_logs_and_notifies_when_ffmpeg_missing(self):
         import contextlib, signal
-        for model in tts.BAILIAN_VOICE_MODELS:
-            a = SimpleNamespace(synth_settings={"model": model}, rate=1, pitch=1, volume=50)
-            err = io.StringIO()
-            with self.subTest(model=model), patch.object(tts, "say_session", lambda: contextlib.nullcontext(0)), patch.object(signal, "signal"), patch.object(tts, "synth", return_value=b"x") as synth, patch.object(tts, "normalize", side_effect=FileNotFoundError("ffmpeg")), patch.object(tts, "notify") as notify, patch.object(sys, "stderr", err):
-                self.assertFalse(tts.speak_segments(["测试"], "voice", None, a))
-                synth.assert_called_once_with("voice", "测试", None, 1, 1, 50, model)
-            self.assertIn("ffmpeg", err.getvalue())
-            notify.assert_called_once()
+        a = SimpleNamespace(synth_settings={"model": tts.MODEL}, rate=1, pitch=1, volume=50)
+        err = io.StringIO()
+        with patch.object(tts, "say_session", lambda: contextlib.nullcontext(0)), patch.object(signal, "signal"), patch.object(tts, "synth", return_value=b"x") as synth, patch.object(tts, "normalize", side_effect=FileNotFoundError("ffmpeg")), patch.object(tts, "notify") as notify, patch.object(sys, "stderr", err):
+            self.assertFalse(tts.speak_segments(["测试"], "voice", None, a))
+            synth.assert_called_once_with("voice", "测试", None, 1, 1, 50, None, None)
+        self.assertIn("ffmpeg", err.getvalue())
+        notify.assert_called_once()
 
     def test_say_check_and_last_trigger(self):
         with tempfile.TemporaryDirectory() as root, patch.object(tts, "SAY_LOG", root + "/say.log"):
@@ -270,10 +234,10 @@ class ModelTests(ModelTestBase):
             self.assertIn("ffmpeg", str(e.exception.code))
 
     def test_say_respects_model_limit_and_interface_boundary(self):
-        for model, configured, override, expected in [(tts.PLUS_MODEL, 20000, None, 3000), (tts.PLUS_MODEL, 20, None, 22), (tts.NEXT_MODEL, 20, None, 22), (tts.NEXT_MODEL, 20, 10, 12), (tts.eleven.MODEL, 2000, None, 2000)]:
+        for model, configured, override, expected in [(tts.MODEL, 20000, None, 3000), (tts.MODEL, 20, None, 22), (tts.doubao.MODEL, 20, None, 22), (tts.doubao.MODEL, 20, 10, 12)]:
             with self.subTest(model=model, configured=configured, override=override):
                 args = SimpleNamespace(install=False, check=False, save=False, clipboard=False, text="甲" * 3000,
-                                       max=override, voice=tts.DEFAULT_VOICE if model == tts.PLUS_MODEL else "voice123", instruct=None, emotion=None)
+                                       max=override, voice=tts.DEFAULT_VOICE if model == tts.MODEL else "voice123", instruct=None, emotion=None)
                 settings = {"model": model, "read_limits": {model: configured}}
                 stdout, stderr = sys.stdout, sys.stderr
                 with tempfile.TemporaryDirectory() as root, patch.object(tts.sys, "platform", "darwin"), patch.object(tts, "SAY_DIR", root), patch.object(tts, "SAY_LOG", root + "/say.log"), patch.object(tts, "stop_previous_say"), patch.object(tts, "load_settings", return_value=settings), patch.object(tts, "speak_segments") as speak:
@@ -285,66 +249,11 @@ class ModelTests(ModelTestBase):
                     self.assertEqual(len(speak.call_args.args[0][0]), expected)
                     self.assertEqual(speak.call_args.args[0][0].endswith("……"), expected < 3000)
 
-    def test_next_request_contract(self):
-        settings = {"workspace_id": "llm-test", "description": "沉稳女声"}
-        result = {"output": {"audio": {"url": "https://example.com/audio.wav"}}}
-        with patch.object(tts, "get_key", return_value="test-key"), patch("urllib.request.urlopen", side_effect=[io.BytesIO(json.dumps(result).encode()), io.BytesIO(b"audio")]) as call:
-            self.assertEqual(tts.synth_next("你好", settings), b"audio")
-            request = call.call_args_list[0].args[0]
-            payload = json.loads(request.data)
-            self.assertEqual(payload["model"], tts.NEXT_MODEL)
-            self.assertNotIn("voice", payload["input"])
-            self.assertIn("沉稳女声", payload["input"]["text_prompt"])
-            self.assertEqual(call.call_args_list[1].args[0], "https://example.com/audio.wav")
-        with self.assertRaises(ValueError):
-            tts.synth_next("字" * 3000, settings)
-
-    def test_next_http_download_uses_https_and_preserves_signature(self):
-        settings = {"workspace_id": "llm-test", "description": "女声"}
-        url = "http://example.com/audio.wav?Expires=123&Signature=a%2Bb%3D"
-        result = {"output": {"audio": {"url": url}}}
-        with patch.object(tts, "get_key", return_value="test-key"), patch("urllib.request.urlopen", side_effect=[io.BytesIO(json.dumps(result).encode()), io.BytesIO(b"audio")]) as call:
-            self.assertEqual(tts.synth_next("你好", settings), b"audio")
-            self.assertEqual(call.call_args_list[1].args[0], url.replace("http:", "https:", 1))
-
-    def test_next_rejects_invalid_download_urls(self):
-        settings = {"workspace_id": "llm-test", "description": "女声"}
-        for url in ("file:///etc/passwd", "data:audio/wav;base64,AAAA", "https:///audio.wav", "https://user:pass@example.com/audio.wav"):
-            with self.subTest(url=url):
-                result = {"output": {"audio": {"url": url}}}
-                with patch.object(tts, "get_key", return_value="test-key"), patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(result).encode())) as call:
-                    with self.assertRaisesRegex(ValueError, "无效的音频地址"):
-                        tts.synth_next("你好", settings)
-                    self.assertEqual(call.call_count, 1)
-
-    def test_next_http_error_preserves_reason_without_credentials(self):
-        from urllib.error import HTTPError
-        settings = {"workspace_id": "llm-test", "description": "女声"}
-        body = {"code": "CLIENT_ERROR", "message": "invalid parameter test-key https://example.com/?Signature=secret", "request_id": "req-test"}
-        error = HTTPError("https://example.com", 400, "Bad Request", None, io.BytesIO(json.dumps(body).encode()))
-        with patch.object(tts, "get_key", return_value="test-key"), patch("urllib.request.urlopen", side_effect=error) as call:
-            with self.assertRaises(ValueError) as raised:
-                tts.synth_next("你好", settings)
-            message = str(raised.exception)
-            self.assertIn("CLIENT_ERROR", message)
-            self.assertIn("req-test", message)
-            self.assertNotIn("test-key", message)
-            self.assertNotIn("Signature=secret", message)
-            self.assertEqual(call.call_count, 1)
-
-    def test_say_cli_uses_eleven_favorite_without_flash_default(self):
-        favorite = {"voice": "eleven123", "name": "Siqi Liu"}
-        for model in tts.eleven.MODELS:
-            with self.subTest(model=model), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts.eleven, "favorites", return_value=[favorite]), patch.object(tts, "default_voice") as flash, patch.object(tts, "cmd_say") as say, patch.object(sys, "argv", ["tts.py", "say", "--text", "你好"]):
-                tts.main()
-                self.assertEqual(say.call_args.args[0].voice, "eleven123")
-                flash.assert_not_called()
-
     def test_say_uses_whole_truncated_text(self):
         raw = "甲" * 1000 + "。" + "乙" * 1000
         args = SimpleNamespace(install=False, check=False, save=False, clipboard=False, text=raw,
-                               max=1500, voice="flash-voice", instruct=None, emotion=None)
-        settings = {"model": tts.NEXT_MODEL, "workspace_id": "llm-test", "description": "女声"}
+                               max=1500, voice="custom-1", instruct=None, emotion=None)
+        settings = {"model": tts.doubao.MODEL}
         stdout, stderr = sys.stdout, sys.stderr
         with tempfile.TemporaryDirectory() as root, patch.object(tts.sys, "platform", "darwin"), patch.object(tts, "SAY_DIR", root), patch.object(tts, "SAY_LOG", root + "/say.log"), patch.object(tts, "stop_previous_say"), patch.object(tts, "load_settings", return_value=settings), patch.object(tts, "check_voice") as check, patch.object(tts, "speak_segments") as speak:
             try:
@@ -358,14 +267,14 @@ class ModelTests(ModelTestBase):
     def test_clipboard_closes_stdout_after_restoring(self):
         # 快捷键小助手靠 stdout 关闭判断剪贴板已还原,所以必须先还原、再关、再合成
         args = SimpleNamespace(install=False, check=False, save=False, clipboard=True, text=None,
-                               max=1500, voice=None, instruct=None, emotion=None)
+                               max=1500, voice="custom-1", instruct=None, emotion=None)
         order = []
         stdout, stderr = sys.stdout, sys.stderr
         with tempfile.TemporaryDirectory() as root, patch.object(tts.sys, "platform", "darwin"), patch.object(tts, "SAY_DIR", root), \
                 patch.object(tts, "SAY_CLIP", root + "/clip.txt"), patch.object(tts, "SAY_LOG", root + "/say.log"), \
                 patch.object(tts, "pb_paste", return_value="选中的字"), patch.object(tts, "pb_copy", side_effect=lambda t: order.append(("copy", t))), \
                 patch.object(tts.os, "open", return_value=99), patch.object(tts.os, "dup2", side_effect=lambda a, b: order.append(("dup2", b))), \
-                patch.object(tts, "load_settings", return_value={"model": tts.NEXT_MODEL}), \
+                patch.object(tts, "load_settings", return_value={"model": tts.doubao.MODEL}), \
                 patch.object(tts, "speak_segments", side_effect=lambda *a: order.append(("speak",))):
             Path(tts.SAY_CLIP).write_text("原剪贴板")
             try:
@@ -374,131 +283,51 @@ class ModelTests(ModelTestBase):
                 sys.stdout, sys.stderr = stdout, stderr
         self.assertEqual(order, [("copy", "原剪贴板"), ("dup2", 1), ("speak",)])
 
-    def test_load_catalog_filters_only_plus_flagship_voices(self):
-        flagship = ["longanhuan_v3.1", "longanlingxin_v3.1", "longanfengyue_v3.1", "xunanchuan_v3.1"]
-        self.assertEqual(len(tts.load_catalog()), 68)
-        self.assertEqual(len(tts.load_catalog(tts.MODEL)), 68)
-        self.assertEqual([v["voice"] for v in tts.load_catalog(tts.PLUS_MODEL)], flagship)
-        self.assertIsNone(tts.voice_entry("yuxiaoyun_v3.1", tts.PLUS_MODEL))
-
-    def test_plus_favorites_inherit_without_writing_then_save_independently(self):
-        flash_clone = tts.MODEL + "-ygd-" + "a" * 16
-        flash = ["yuxiaoyun_v3.1", "xunanchuan_v3.1", flash_clone, "longanhuan_v3.1"]
-        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), [])
-        tts.save_favorites(flash)
-        original = Path(tts.FAV_PATH).read_bytes()
-        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), ["xunanchuan_v3.1", "longanhuan_v3.1"])
-        self.assertEqual(tts.default_voice(tts.PLUS_MODEL), ("xunanchuan_v3.1", "Plus 收藏第 1 个"))
-        self.assertFalse(Path(tts.PLUS_FAV_PATH).exists())
-        plus_clone = tts.PLUS_MODEL + "-ygd-" + "b" * 32
-        tts.save_favorites([plus_clone], tts.PLUS_MODEL)
-        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), [plus_clone])
-        self.assertEqual(tts.default_voice(tts.PLUS_MODEL), (plus_clone, "Plus 收藏第 1 个"))
-        self.assertEqual(Path(tts.FAV_PATH).read_bytes(), original)
-        tts.save_favorites([], tts.PLUS_MODEL)
-        self.assertEqual(Path(tts.PLUS_FAV_PATH).read_bytes(), b"")
-        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), [])
-        self.assertEqual(tts.default_voice(tts.PLUS_MODEL), (tts.DEFAULT_VOICE, "内置默认"))
-        self.assertEqual(Path(tts.FAV_PATH).read_bytes(), original)
-        with patch.object(sys, "stdout", new=io.StringIO()) as out:
-            tts.print_favorites_summary(tts.PLUS_MODEL)
-        self.assertEqual(out.getvalue(), "当前收藏:无\n")
-
-    def test_check_voice_allows_only_matching_bailian_model(self):
-        plus_clone = tts.PLUS_MODEL + "-ygd-" + "a" * 16
-        flash_clone = tts.MODEL + "-ygd-" + "b" * 32
-        for v in [entry["voice"] for entry in tts.load_catalog(tts.PLUS_MODEL)] + [plus_clone]:
-            with self.subTest(voice=v), patch.object(sys, "stderr", new=io.StringIO()) as err:
-                tts.check_voice(v, tts.PLUS_MODEL)
-                self.assertEqual(err.getvalue(), "")
-        for model, voice in ((tts.PLUS_MODEL, "yuxiaoyun_v3.1"), (tts.PLUS_MODEL, flash_clone),
-                             (tts.MODEL, plus_clone), (tts.PLUS_MODEL, tts.MODEL + "-official-language"),
-                             (tts.MODEL, tts.PLUS_MODEL + "-short")):
-            with self.subTest(model=model, voice=voice), self.assertRaises(SystemExit) as raised:
-                tts.check_voice(voice, model)
-            self.assertIn("不能用于 " + model, str(raised.exception))
+    def test_check_voice_allows_only_current_model(self):
         with patch.object(sys, "stderr", new=io.StringIO()) as err:
-            tts.check_voice(tts.MODEL + "-official-language")
+            for voice in (tts.DEFAULT_VOICE, "Ethan_v4", CLONE, tts.MODEL + "-official-language"):
+                tts.check_voice(voice)
+                self.assertTrue(tts.is_bailian_voice(voice))
             self.assertEqual(err.getvalue(), "")
-            tts.check_voice("new-unknown-voice", tts.PLUS_MODEL)
-            self.assertIn("⚠ new-unknown-voice 不在 " + tts.PLUS_MODEL, err.getvalue())
+            tts.check_voice("new-unknown-voice")
+            self.assertIn("⚠ new-unknown-voice 不在 " + tts.MODEL, err.getvalue())
+        for voice, error in ((OLD_CLONE, "是为 qwen-audio-3.1-tts-flash 创建的复刻音色"), ("qwen-audio-3.1-tts-plus-short", "是为 其它模型 创建"), ("longanhuan_v3.1", "属于旧模型")):
+            with self.subTest(voice=voice), self.assertRaisesRegex(SystemExit, error):
+                tts.check_voice(voice)
+            self.assertTrue(tts.is_bailian_voice(voice))
+        self.assertFalse(tts.is_bailian_voice(tts.doubao.DEFAULT_VOICE))
 
-    def test_validate_synthesis_plus_voice_and_length_boundaries(self):
-        args = SimpleNamespace(synth_settings={"model": tts.PLUS_MODEL}, rate=1.0, pitch=1.0, volume=50, emotion=None)
-        plus_clone = tts.PLUS_MODEL + "-ygd-" + "a" * 16
-        for voice in [v["voice"] for v in tts.load_catalog(tts.PLUS_MODEL)] + [plus_clone]:
-            tts.validate_synthesis(voice, "你好", "请用重庆话表达。", args)
-        for model, voice in ((tts.PLUS_MODEL, "yuxiaoyun_v3.1"),
-                             (tts.PLUS_MODEL, tts.MODEL + "-ygd-" + "a" * 16),
-                             (tts.MODEL, plus_clone), *[(m, plus_clone) for m in tts.eleven.MODELS]):
-            args.synth_settings["model"] = model
-            with self.subTest(model=model, voice=voice), self.assertRaises(SystemExit):
-                tts.validate_synthesis(voice, "你好", None, args)
-        for model in tts.BAILIAN_VOICE_MODELS:
-            args.synth_settings["model"] = model
-            tts.validate_synthesis(tts.builtin_voice(model), "甲" * 20000, None, args)
-            with self.assertRaisesRegex(SystemExit, "单段正文不能超过 20000 字符"):
-                tts.validate_synthesis(tts.builtin_voice(model), "甲" * 20001, None, args)
-            with self.assertRaisesRegex(SystemExit, "指令过长"):
-                tts.validate_synthesis(tts.builtin_voice(model), "你好", "甲" * 51, args)
+    def test_validate_synthesis_length_and_instruction_boundaries(self):
+        args = SimpleNamespace(synth_settings={"model": tts.MODEL}, rate=1.0, pitch=1.0, volume=50, emotion=None)
+        for voice in (tts.DEFAULT_VOICE, CLONE):
+            tts.validate_synthesis(voice, "甲" * 20000, "轻" * 50, args)
+        for text, instr, error in (("甲" * 20001, None, "单段正文不能超过 20000 字符"), ("你好", "甲" * 51, "指令过长")):
+            with self.subTest(error=error), self.assertRaisesRegex(SystemExit, error):
+                tts.validate_synthesis(tts.DEFAULT_VOICE, text, instr, args)
 
-    def test_synth_passes_requested_bailian_model_to_sdk(self):
-        sdk = SimpleNamespace(SpeechSynthesizer=MagicMock(), AudioFormat=SimpleNamespace(WAV_24000HZ_MONO_16BIT="wav"))
-        sdk.SpeechSynthesizer.return_value.call.return_value = b"a" * 2100
-        for model in tts.BAILIAN_VOICE_MODELS:
-            with self.subTest(model=model), patch.dict(sys.modules, {"dashscope.audio.tts_v2": sdk}), patch.object(tts, "init_dashscope"):
-                self.assertEqual(tts.synth(tts.DEFAULT_VOICE, "你好", "开心", model=model), b"a" * 2100)
-                self.assertEqual(sdk.SpeechSynthesizer.call_args.kwargs["model"], model)
-                self.assertEqual(sdk.SpeechSynthesizer.call_args.kwargs["instruction"], "开心")
-
-    def test_main_uses_plus_favorite_for_every_synthesis_command(self):
-        favorite = tts.PLUS_MODEL + "-ygd-" + "a" * 16
-        tts.save_favorites(["yuxiaoyun_v3.1"])
-        tts.save_favorites([favorite], tts.PLUS_MODEL)
+    def test_main_uses_favorite_for_every_synthesis_command(self):
+        tts.save_favorites([CLONE])
         for command, extra in (("gen", ["--text", "你好", "--out", "out.wav"]), ("preview", []),
                                ("script", ["input.txt", "--out-dir", "dub"]), ("say", ["--text", "你好"])):
-            for explicit in (False, True):
-                argv = ["tts.py", command, *extra] + (["-v", "xunanchuan_v3.1"] if explicit else [])
-                with self.subTest(command=command, explicit=explicit), patch.object(tts, "load_settings", return_value={"model": tts.PLUS_MODEL}), patch.object(tts, "cmd_" + command) as handler, patch.object(sys, "argv", argv), patch.object(sys, "stderr", new=io.StringIO()):
+            for explicit in ([], ["-v", "xunanchuan_v4"]):
+                with self.subTest(command=command, explicit=explicit), patch.object(tts, "cmd_" + command) as handler, patch.object(sys, "argv", ["tts.py", command, *extra, *explicit]), patch.object(sys, "stderr", new=io.StringIO()):
                     tts.main()
                 args = handler.call_args.args[0]
-                self.assertEqual(args.voice, "xunanchuan_v3.1" if explicit else favorite)
-                self.assertEqual(args.synth_settings["model"], tts.PLUS_MODEL)
+                self.assertEqual((args.voice, args.synth_settings["model"]), (explicit[1] if explicit else CLONE, tts.MODEL))
 
-    def test_main_voice_management_requires_bailian_default_or_explicit_model(self):
+    def test_main_voice_management_requires_qwen_default_or_explicit_model(self):
         for command, extra in (("voices", []), ("fav", []), ("clone", ["sample.wav", "--prefix", "ygd"])):
             for model in tts.READ_LIMIT_CAPS:
-                for explicit in (None, tts.PLUS_MODEL, tts.MODEL):
-                    argv = ["tts.py", command, *extra] + (["--model", explicit] if explicit else [])
-                    with self.subTest(command=command, model=model, explicit=explicit), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "cmd_" + command) as handler, patch.object(sys, "argv", argv), patch.object(sys, "stderr", new=io.StringIO()) as err:
-                        if command == "clone" and explicit is None and model == tts.doubao.MODEL:
-                            with self.assertRaises(SystemExit):
-                                tts.main()
-                            self.assertIn("--prefix 和 --max-seconds 只用于百炼", err.getvalue())
-                            handler.assert_not_called()
-                        elif explicit is None and model not in tts.BAILIAN_VOICE_MODELS:
-                            with self.assertRaisesRegex(SystemExit, "不使用百炼音色库与声音复刻") as raised:
-                                tts.main()
-                            self.assertIn(model, str(raised.exception))
-                            self.assertIn("显式传 --model", str(raised.exception))
-                            handler.assert_not_called()
-                        else:
+                for explicit in ([], ["--model", tts.MODEL]):
+                    with self.subTest(command=command, model=model, explicit=explicit), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "cmd_" + command) as handler, patch.object(sys, "argv", ["tts.py", command, *extra, *explicit]), patch.object(sys, "stderr", new=io.StringIO()) as err:
+                        if explicit or model == tts.MODEL:
                             tts.main()
-                            self.assertEqual(handler.call_args.args[0].target_model, explicit or model)
-                            self.assertIn("百炼音色管理使用:" + (explicit or model), err.getvalue())
-
-    def test_parse_script_rejects_cross_model_voice_before_synthesis(self):
-        source = Path(self.tmp.name) / "script.txt"
-        source.write_text("第一段\n@voice yuxiaoyun_v3.1\n第二段", encoding="utf-8")
-        args = SimpleNamespace(file=str(source), voice=tts.DEFAULT_VOICE, instruct=None, emotion=None,
-                               synth_settings={"model": tts.PLUS_MODEL}, rate=1, pitch=1, volume=50)
-        with patch.object(tts, "synth_to_file") as synth, self.assertRaises(SystemExit):
-            tts.cmd_script(args)
-        synth.assert_not_called()
-        source.write_text("第一段\n@voice " + tts.PLUS_MODEL + "-ygd-" + "a" * 16 + "\n第二段", encoding="utf-8")
-        self.assertEqual(len(tts.parse_script(str(source), tts.DEFAULT_VOICE, None, tts.PLUS_MODEL)), 2)
-        with self.assertRaises(SystemExit):
-            tts.parse_script(str(source), tts.DEFAULT_VOICE, None, tts.MODEL)
+                            self.assertEqual(handler.call_args.args[0].target_model, tts.MODEL)
+                            continue
+                        with self.assertRaises(SystemExit) as raised:
+                            tts.main()
+                        self.assertIn("只用于百炼" if command == "clone" else "显式传 --model", str(raised.exception) + err.getvalue())
+                        handler.assert_not_called()
 
     def test_doubao_pitch_and_volume_are_converted_to_its_own_units(self):
         for pitch, volume, expected in ((1.0, 50, (0, 1.0)), (2.0, 100, (12, 2.0)), (0.5, 0, (-12, 0.5)),
@@ -538,82 +367,57 @@ class ModelTests(ModelTestBase):
             with self.subTest(line=line), self.assertRaisesRegex(SystemExit, "@rate 须为"):
                 tts.parse_script(str(source), tts.DEFAULT_VOICE, None)
 
-        source.write_text("第一段\n@rate 1.2\n第二段", encoding="utf-8")
-        args.voice, args.rate, args.synth_settings = "eleven123", 1.0, {"model": tts.eleven.MODEL}
-        with patch.object(tts, "synth_to_file") as synth, self.assertRaisesRegex(SystemExit, "不支持 --rate"):
-            tts.cmd_script(args)
-        synth.assert_not_called()
-
     def test_clone_voice_passes_target_model_to_sdk_and_cli(self):
-        voice_id = tts.PLUS_MODEL + "-ygd-" + "a" * 16
         service = MagicMock()
-        service.create_voice.return_value = voice_id
+        service.create_voice.return_value = CLONE
         service.query_voice.return_value = {"status": "OK"}
         sdk = SimpleNamespace(VoiceEnrollmentService=MagicMock(return_value=service))
         with patch.dict(sys.modules, {"dashscope.audio.tts_v2": sdk}), patch.object(tts, "init_dashscope"), patch.object(sys, "stdout", new=io.StringIO()):
-            self.assertEqual(tts.clone_voice("https://example.test/record.wav", "YGD", target_model=tts.PLUS_MODEL), (voice_id, True))
-        self.assertEqual(service.create_voice.call_args.kwargs["target_model"], tts.PLUS_MODEL)
+            self.assertEqual(tts.clone_voice("https://example.test/record.wav", "YGD"), (CLONE, True))
+        self.assertEqual(service.create_voice.call_args.kwargs["target_model"], tts.MODEL)
         self.assertEqual(service.create_voice.call_args.kwargs["prefix"], "ygd")
-        args = SimpleNamespace(source="sample.wav", prefix="ygd", lang="zh", max_seconds=10.0,
-                               denoise=False, target_model=tts.PLUS_MODEL)
-        with patch.object(tts, "clone_voice", return_value=(voice_id, True)) as clone, patch.object(sys, "stdout", new=io.StringIO()):
+        args = SimpleNamespace(source="sample.wav", prefix="ygd", lang="zh", max_seconds=10.0, denoise=False, target_model=tts.MODEL)
+        with patch.object(tts, "clone_voice", return_value=(CLONE, True)) as clone, patch.object(sys, "stdout", new=io.StringIO()):
             tts.cmd_clone(args)
-        clone.assert_called_once_with("sample.wav", "ygd", "zh", 10.0, False, target_model=tts.PLUS_MODEL)
+        clone.assert_called_once_with("sample.wav", "ygd", "zh", 10.0, False)
 
-    def test_cmd_voices_and_list_mine_use_target_model(self):
-        tts.save_favorites(["xunanchuan_v3.1"], tts.PLUS_MODEL)
-        args = SimpleNamespace(target_model=tts.PLUS_MODEL, mine=False, gender=None, scene=None)
+    def test_cmd_voices_and_list_mine(self):
+        tts.save_favorites(["xunanchuan_v4"])
+        args = SimpleNamespace(mine=False, gender=None, scene=None)
         with patch.object(sys, "stdout", new=io.StringIO()) as out:
             tts.cmd_voices(args)
-        self.assertIn(tts.PLUS_MODEL + " 系统音色(共 4 个", out.getvalue())
-        self.assertIn("★xunanchuan_v3.1", out.getvalue())
-        self.assertNotIn("yuxiaoyun_v3.1", out.getvalue())
-        rows = [{"voice_id": "plus-id", "target_model": tts.PLUS_MODEL}, {"voice_id": "flash-id", "target_model": tts.MODEL}]
-        with patch.object(tts, "fetch_custom_voices", return_value=rows), patch.object(sys, "stdout", new=io.StringIO()) as out:
-            tts.list_mine(tts.PLUS_MODEL)
-        usable, other = out.getvalue().split("【不可用 · 属于其它模型】")
-        self.assertIn("【可用 · " + tts.PLUS_MODEL + "】", usable)
-        self.assertIn("plus-id", usable)
-        self.assertNotIn("flash-id", usable)
-        self.assertIn("flash-id", other)
+        for text in (tts.MODEL + " 系统音色(共 33 个", "★xunanchuan_v4", "zh-sh(上海话)"):
+            self.assertIn(text, out.getvalue())
+        rows = [{"voice_id": "new-id", "target_model": tts.MODEL}, {"voice_id": "old-id", "target_model": "qwen-audio-3.1-tts-flash"}]
         args.mine = True
-        with patch.object(tts, "list_mine") as mine:
+        with patch.object(tts, "fetch_custom_voices", return_value=rows), patch.object(sys, "stdout", new=io.StringIO()) as out:
             tts.cmd_voices(args)
-        mine.assert_called_once_with(tts.PLUS_MODEL)
+        usable, other = out.getvalue().split("【不可用 · 属于其它模型】")
+        self.assertIn("new-id", usable)
+        self.assertNotIn("old-id", usable)
+        self.assertIn("old-id", other)
 
-    def test_cmd_fav_writes_only_target_model_and_displays_path(self):
-        tts.save_favorites(["yuxiaoyun_v3.1"])
-        args = SimpleNamespace(target_model=tts.PLUS_MODEL, action="add", voices=["xunanchuan_v3.1"])
+    def test_cmd_fav_adds_removes_and_sets_default(self):
+        self.assertEqual(tts.default_voice(), (tts.DEFAULT_VOICE, "内置默认"))
         with patch.object(sys, "stdout", new=io.StringIO()) as out:
-            tts.cmd_fav(args)
-        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), ["xunanchuan_v3.1"])
-        self.assertEqual(tts.load_favorites(), ["yuxiaoyun_v3.1"])
-        self.assertIn(tts.PLUS_FAV_PATH, out.getvalue())
-        args.voices = ["yuxiaoyun_v3.1"]
-        with self.assertRaises(SystemExit):
-            tts.cmd_fav(args)
-        args.action, args.voices = "rm", ["xunanchuan_v3.1"]
-        with patch.object(sys, "stdout", new=io.StringIO()) as out:
-            tts.cmd_fav(args)
-        self.assertIn(tts.PLUS_FAV_PATH, out.getvalue())
-        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), [])
+            tts.cmd_fav(SimpleNamespace(action="add", voices=["xunanchuan_v4", CLONE]))
+            self.assertEqual(tts.load_favorites(), ["xunanchuan_v4", CLONE])
+            self.assertEqual(tts.default_voice(), ("xunanchuan_v4", "收藏第 1 个"))
+            self.assertIn(tts.FAV_PATH, out.getvalue())
+            with self.assertRaises(SystemExit):
+                tts.cmd_fav(SimpleNamespace(action="add", voices=["yuxiaoyun_v3.1"]))
+            tts.cmd_fav(SimpleNamespace(action="rm", voices=["xunanchuan_v4", CLONE]))
+        self.assertEqual(tts.load_favorites(), [])
 
     def test_ui_state_returns_only_current_model_catalog_and_favorites(self):
-        tts.save_favorites(["yuxiaoyun_v3.1"])
-        tts.save_favorites(["xunanchuan_v3.1"], tts.PLUS_MODEL)
+        tts.save_favorites(["xunanchuan_v4"])
         _, routes = self.studio_routes()
-        for model, count, favorite in ((tts.MODEL, 68, ["yuxiaoyun_v3.1"]), (tts.PLUS_MODEL, 4, ["xunanchuan_v3.1"]),
-                                        (tts.NEXT_MODEL, 0, []), (tts.doubao.MODEL, 0, []), *[(m, 0, []) for m in tts.eleven.MODELS]):
+        for model, count, favorite in ((tts.MODEL, 33, ["xunanchuan_v4"]), (tts.doubao.MODEL, 0, [])):
             settings = {"model": model}
-            with self.subTest(model=model), patch.object(tts, "load_settings", return_value=settings), patch.object(tts, "load_catalog", wraps=tts.load_catalog) as catalog, patch.object(tts, "load_favorites", wraps=tts.load_favorites) as favorites:
+            with self.subTest(model=model), patch.object(tts, "load_settings", return_value=settings):
                 state = routes["GET", "/state"]({}, b"", "")
-                self.assertEqual(state["model"], model)
-                self.assertEqual(state["settings"], settings)
-                self.assertEqual(len(state["catalog"]), count)
-                self.assertEqual(state["favorites"], favorite)
-                if model not in tts.BAILIAN_VOICE_MODELS:
-                    catalog.assert_not_called()
-                    favorites.assert_not_called()
+            self.assertEqual((state["model"], state["settings"], len(state["catalog"]), state["favorites"]), (model, settings, count, favorite))
+            self.assertEqual(bool(state["languages"]), model == tts.MODEL)
 
     def test_doubao_studio_routes_and_preview_cache(self):
         tts.save_settings({"model": tts.doubao.MODEL})
@@ -821,202 +625,110 @@ class ModelTests(ModelTestBase):
             self.assertEqual(data["error"], "音色仍在训练中,请稍后再试听")
             synth.assert_not_called()
 
-    def test_ui_bailian_management_rejects_next_and_eleven_before_side_effects(self):
+    def test_ui_bailian_management_rejects_doubao_before_side_effects(self):
         ui, routes = self.studio_routes()
-        for model in (tts.NEXT_MODEL, *tts.eleven.MODELS, tts.doubao.MODEL):
-            for method, path, payload in (("GET", "/mine", {}), ("POST", "/fav", {"voice": tts.DEFAULT_VOICE, "action": "add"}),
-                                          ("POST", "/clone", {}), ("POST", "/say", {"voice": tts.DEFAULT_VOICE, "text": "你好", "clone": True}),
-                                          ("POST", "/say", {"voice": tts.DEFAULT_VOICE, "text": "", "clone": True})):
-                with self.subTest(model=model, path=path), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "fetch_custom_voices") as fetch, patch.object(tts, "clone_voice") as clone, patch.object(tts, "save_favorites") as save, patch.object(ui, "say") as say:
-                    with self.assertRaisesRegex(SystemExit, "当前默认模型不支持百炼音色管理或声音复刻，请先在顶部切换为 Flash、Plus 或 Qwen-Audio-4"):
-                        routes[method, path]({}, json.dumps(payload).encode(), "audio/wav" if path == "/clone" else "")
-                    fetch.assert_not_called()
-                    clone.assert_not_called()
-                    save.assert_not_called()
-                    say.assert_not_called()
-                    self.assertEqual(list(Path(ui.workdir).iterdir()), [])
+        for method, path, payload in (("GET", "/mine", {}), ("POST", "/fav", {"voice": tts.DEFAULT_VOICE, "action": "add"}),
+                                      ("POST", "/clone", {}), ("POST", "/say", {"voice": tts.DEFAULT_VOICE, "text": "你好", "clone": True})):
+            with self.subTest(path=path), patch.object(tts, "load_settings", return_value={"model": tts.doubao.MODEL}), patch.object(tts, "fetch_custom_voices") as fetch, patch.object(tts, "clone_voice") as clone, patch.object(tts, "save_favorites") as save, patch.object(ui, "say") as say:
+                with self.assertRaisesRegex(SystemExit, "请先在顶部切换为 Qwen-Audio-4"):
+                    routes[method, path]({}, json.dumps(payload).encode(), "audio/wav" if path == "/clone" else "")
+                for call in (fetch, clone, save, say):
+                    call.assert_not_called()
+                self.assertEqual(list(Path(ui.workdir).iterdir()), [])
 
-    def test_ui_plus_mine_favorites_and_clone_use_plus_model(self):
-        tts.save_settings({"model": tts.PLUS_MODEL})
-        tts.save_favorites(["yuxiaoyun_v3.1", "longanhuan_v3.1"])
+    def test_ui_mine_favorites_and_clone(self):
+        tts.save_favorites(["longanhuan_v4"])
         ui, routes = self.studio_routes()
-        voice_id = tts.PLUS_MODEL + "-ygd-" + "a" * 16
-        rows = [{"voice_id": voice_id, "target_model": tts.PLUS_MODEL}, {"voice_id": "flash-id", "target_model": tts.MODEL}]
+        rows = [{"voice_id": CLONE, "target_model": tts.MODEL}, {"voice_id": OLD_CLONE, "target_model": "qwen-audio-3.1-tts-flash"}]
         with patch.object(tts, "fetch_custom_voices", return_value=rows):
-            self.assertEqual([v["voice"] for v in routes["GET", "/mine"]({}, b"", "")["voices"]], [voice_id])
+            self.assertEqual([v["voice"] for v in routes["GET", "/mine"]({}, b"", "")["voices"]], [CLONE])
         body = lambda action, voice: json.dumps({"voice": voice, "action": action}).encode()
-        self.assertEqual(routes["POST", "/fav"]({}, body("default", voice_id), "")["favorites"], [voice_id, "longanhuan_v3.1"])
+        self.assertEqual(routes["POST", "/fav"]({}, body("default", CLONE), "")["favorites"], [CLONE, "longanhuan_v4"])
         with self.assertRaises(SystemExit):
-            routes["POST", "/fav"]({}, body("add", "yuxiaoyun_v3.1"), "")
-        self.assertEqual(tts.load_favorites(), ["yuxiaoyun_v3.1", "longanhuan_v3.1"])
-        with patch.object(tts, "clone_voice", return_value=(voice_id, True)) as clone, patch.object(ui, "say", return_value=("/audio", 1)) as say:
+            routes["POST", "/fav"]({}, body("add", OLD_CLONE), "")
+        with patch.object(tts, "clone_voice", return_value=(CLONE, True)) as clone, patch.object(ui, "say", return_value=("/audio", 1)) as say:
             result = routes["POST", "/clone"]({"prefix": "ygd", "denoise": "1"}, b"fake-recording", "audio/wav")
-        self.assertEqual(result["voice_id"], voice_id)
-        self.assertEqual(clone.call_args.kwargs, {"denoise": True, "target_model": tts.PLUS_MODEL})
-        self.assertEqual(say.call_args.kwargs, {"model": tts.PLUS_MODEL})
+        self.assertEqual((result["voice_id"], clone.call_args.kwargs, say.call_args.args[0]), (CLONE, {"denoise": True}, CLONE))
 
-    def test_ui_say_dispatch_and_clone_cache_include_current_model(self):
+    def test_ui_say_caches_and_rejects_stale_model_or_old_voice(self):
         ui, routes = self.studio_routes()
-        with patch.object(ui, "say", return_value=("/audio", 1)) as say:
-            for model in tts.BAILIAN_VOICE_MODELS:
-                settings = {"model": model}
-                request = {"voice": tts.builtin_voice(model), "text": "你好", "clone": True, "model": model}
-                with patch.object(tts, "load_settings", return_value=settings):
-                    first = routes["POST", "/say"]({}, json.dumps(request).encode(), "")
-                    second = routes["POST", "/say"]({}, json.dumps({"voice": tts.builtin_voice(model), "text": "你好", "model": model}).encode(), "")
-                self.assertFalse(first["cached"])
-                self.assertTrue(second["cached"])
-                say.assert_called_with(tts.builtin_voice(model), "你好", None, settings, activate=False)
-            self.assertEqual(say.call_count, len(tts.BAILIAN_VOICE_MODELS))
-        for model in (*tts.BAILIAN_VOICE_MODELS, tts.NEXT_MODEL, *tts.eleven.MODELS):
-            settings = {"model": model}
-            voice = "eleven123" if model in tts.eleven.MODELS else tts.builtin_voice(model)
-            request = {"voice": voice, "text": "新句子", "model": model}
-            with self.subTest(model=model), patch.object(tts, "load_settings", return_value=settings), patch.object(ui, "say", return_value=("/audio", 1)) as say:
-                routes["POST", "/say"]({}, json.dumps(request).encode(), "")
-                say.assert_called_once_with(voice, "新句子", None, settings, activate=False)
-        for model in tts.eleven.MODELS:
-            for bad_voice in (tts.DEFAULT_VOICE, tts.PLUS_MODEL + "-ygd-" + "a" * 16):
-                with patch.object(tts, "load_settings", return_value={"model": model}), patch.object(ui, "say") as say:
-                    out = routes["POST", "/say"]({}, json.dumps({"voice": bad_voice, "text": "你好", "model": model}).encode(), "")
-                    self.assertEqual(out["error"], "ElevenLabs 不能使用百炼音色 ID")
-                    say.assert_not_called()
-        with patch.object(tts, "load_settings", return_value={"model": tts.PLUS_MODEL}), patch.object(ui, "say") as say:
-            for voice, model in (("yuxiaoyun_v3.1", tts.PLUS_MODEL), (tts.DEFAULT_VOICE, tts.MODEL)):
-                request = {"voice": voice, "text": "你好", "model": model}
-                if model == tts.PLUS_MODEL:
-                    with self.assertRaises(SystemExit):
-                        routes["POST", "/say"]({}, json.dumps(request).encode(), "")
-                else:
-                    self.assertIn("默认模型已在其他工作台更改", routes["POST", "/say"]({}, json.dumps(request).encode(), "")["error"])
-            say.assert_not_called()
+        send = lambda **kw: routes["POST", "/say"]({}, json.dumps({"voice": tts.DEFAULT_VOICE, "text": "你好", "model": tts.MODEL, **kw}).encode(), "")
+        with patch.object(tts, "load_settings", return_value={"model": tts.MODEL}), patch.object(ui, "say", return_value=("/audio", 1)) as say:
+            self.assertFalse(send(clone=True)["cached"])
+            self.assertTrue(send()["cached"])
+            say.assert_called_once_with(tts.DEFAULT_VOICE, "你好", None, {"model": tts.MODEL}, activate=False)
+            self.assertIn("默认模型已在其他工作台更改", send(model=tts.doubao.MODEL)["error"])
+            with self.assertRaises(SystemExit):
+                send(voice="yuxiaoyun_v3.1")
+            self.assertEqual(say.call_count, 1)
 
-    def test_cmd_say_validates_cross_model_and_logs_clipboard_errors(self):
-        plus_clone = tts.PLUS_MODEL + "-ygd-" + "a" * 16
-        for argv, model in ((["tts.py", "say", "-v", plus_clone, "--text", "你好"], tts.NEXT_MODEL),
-                            (["tts.py", "say", "--instruct", "开心", "--text", "你好"], tts.NEXT_MODEL),
-                            (["tts.py", "say", "-v", plus_clone, "--text", "你好"], tts.eleven.MODEL),
-                            (["tts.py", "say", "-v", plus_clone, "--text", "你好"], tts.doubao.MODEL),
-                            (["tts.py", "say", "--instruct", "开心", "--text", "你好"], tts.eleven.MODEL)):
-            with self.subTest(argv=argv, model=model), patch.object(tts.sys, "platform", "darwin"),                     patch.object(tts, "stop_previous_say"), patch.object(tts, "load_settings", return_value={"model": model}),                     patch.object(tts.eleven, "favorites", return_value=[{"voice": "eleven123"}]),                     patch.object(tts, "speak_segments") as speak, patch.object(sys, "argv", argv):
-                with self.assertRaises(SystemExit):
-                    tts.main()
-                speak.assert_not_called()
+    def test_cmd_say_validates_voice_and_logs_clipboard_errors(self):
+        for model, voice in ((tts.doubao.MODEL, CLONE), (tts.MODEL, OLD_CLONE)):
+            with self.subTest(model=model), patch.object(tts.sys, "platform", "darwin"), patch.object(tts, "SAY_DIR", self.tmp.name), patch.object(tts, "stop_previous_say"), \
+                    patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "speak_segments") as speak, \
+                    patch.object(sys, "argv", ["tts.py", "say", "-v", voice, "--text", "你好"]), patch.object(sys, "stderr", new=io.StringIO()), self.assertRaises(SystemExit):
+                tts.main()
+            speak.assert_not_called()
         args = SimpleNamespace(install=False, check=False, save=False, clipboard=True, text=None,
                                max=1500, voice="yuxiaoyun_v3.1", instruct=None, emotion=None)
-        with tempfile.TemporaryDirectory() as root, patch.object(tts.sys, "platform", "darwin"),                 patch.object(tts, "SAY_DIR", root), patch.object(tts, "SAY_CLIP", root + "/clip.txt"),                 patch.object(tts, "SAY_LOG", root + "/say.log"), patch.object(tts, "pb_paste", return_value="选中文字"),                 patch.object(tts, "pb_copy"), patch.object(tts.os, "open", return_value=99), patch.object(tts.os, "dup2"),                 patch.object(tts, "load_settings", return_value={"model": tts.PLUS_MODEL}),                 patch.object(tts, "notify") as notify, patch.object(tts, "speak_segments") as speak:
+        root = self.tmp.name
+        with patch.object(tts.sys, "platform", "darwin"), patch.object(tts, "SAY_DIR", root), patch.object(tts, "SAY_CLIP", root + "/clip.txt"), \
+                patch.object(tts, "SAY_LOG", root + "/say.log"), patch.object(tts, "pb_paste", return_value="选中文字"), \
+                patch.object(tts, "pb_copy"), patch.object(tts.os, "open", return_value=99), patch.object(tts.os, "dup2"), \
+                patch.object(tts, "notify") as notify, patch.object(tts, "speak_segments") as speak:
             tts.cmd_say(args)
             self.assertIn("yuxiaoyun_v3.1", Path(tts.SAY_LOG).read_text())
             notify.assert_called_once()
             speak.assert_not_called()
 
-    def test_ui_delete_cleans_both_favorites_without_creating_plus_file(self):
+    def test_ui_delete_removes_voice_from_favorites(self):
         _, routes = self.studio_routes()
-        voice_id = tts.PLUS_MODEL + "-ygd-" + "a" * 16
         service = MagicMock()
         sdk = SimpleNamespace(VoiceEnrollmentService=MagicMock(return_value=service))
-        for plus_exists in (False, True):
-            tts.save_favorites([voice_id, "yuxiaoyun_v3.1"])
-            if plus_exists:
-                tts.save_favorites([voice_id, "longanhuan_v3.1"], tts.PLUS_MODEL)
-            with self.subTest(plus_exists=plus_exists), patch.dict(sys.modules, {"dashscope.audio.tts_v2": sdk}), patch.object(tts, "init_dashscope"):
-                self.assertEqual(routes["POST", "/delete"]({}, json.dumps({"voice": voice_id}).encode(), ""), {"deleted": voice_id})
-            service.delete_voice.assert_called_with(voice_id)
-            self.assertEqual(tts.load_favorites(), ["yuxiaoyun_v3.1"])
-            self.assertEqual(Path(tts.PLUS_FAV_PATH).exists(), plus_exists)
-            if plus_exists:
-                self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), ["longanhuan_v3.1"])
+        tts.save_favorites([CLONE, "longanhuan_v4"])
+        with patch.dict(sys.modules, {"dashscope.audio.tts_v2": sdk}), patch.object(tts, "init_dashscope"):
+            self.assertEqual(routes["POST", "/delete"]({}, json.dumps({"voice": CLONE}).encode(), ""), {"deleted": CLONE})
+        service.delete_voice.assert_called_with(CLONE)
+        self.assertEqual(tts.load_favorites(), ["longanhuan_v4"])
 
-    def test_ui_say_state_uses_current_model_default_or_next_description(self):
-        tts.save_favorites(["yuxiaoyun_v3.1"])
-        tts.save_favorites(["xunanchuan_v3.1"], tts.PLUS_MODEL)
-        tts.eleven.save_favorites([{"voice": "eleven123", "name": "Eleven"}])
+    def test_ui_say_state_uses_current_model_default(self):
+        tts.save_favorites(["xunanchuan_v4"])
         _, routes = self.studio_routes()
-        for model, voice, name in ((tts.MODEL, "yuxiaoyun_v3.1", "于小云"),
-                                    (tts.PLUS_MODEL, "xunanchuan_v3.1", "许南川"),
-                                    (tts.NEXT_MODEL, "", "Next 描述声音（沉稳女声）"),
-                                    (tts.doubao.MODEL, tts.doubao.DEFAULT_VOICE, "团子 3.0"),
-                                    *[(m, "eleven123", "Eleven") for m in tts.eleven.MODELS]):
-            with self.subTest(model=model), patch.object(tts, "load_settings", return_value={"model": model, "description": "沉稳女声"}), patch.object(tts, "say_wrapper_status", return_value={}), patch.object(tts, "openlogi_status", return_value={}), patch.object(tts, "say_env_check"), patch.object(tts, "last_triggers", return_value={tts.SAY_TRIGGER: "", tts.HOTKEY_TRIGGER: ""}), patch.object(tts, "say_log_tail", return_value=[]), patch.object(tts, "hotkey_status", return_value={}):
+        for model, voice, name in ((tts.MODEL, "xunanchuan_v4", "许南川"), (tts.doubao.MODEL, tts.doubao.DEFAULT_VOICE, "团子 3.0")):
+            with self.subTest(model=model), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "say_wrapper_status", return_value={}), patch.object(tts, "openlogi_status", return_value={}), patch.object(tts, "say_env_check"), patch.object(tts, "last_triggers", return_value={tts.SAY_TRIGGER: "", tts.HOTKEY_TRIGGER: ""}), patch.object(tts, "say_log_tail", return_value=[]), patch.object(tts, "hotkey_status", return_value={}):
                 result = routes["GET", "/say-state"]({}, b"", "")
             self.assertEqual(result["voice"], voice)
             self.assertIn(name, result["voice_name"])
 
-    def test_eleven_onboarding_uses_eleven_key_even_when_bailian_is_configured(self):
-        for model in tts.eleven.MODELS:
-            with self.subTest(model=model), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "key_status", return_value={"configured": True}) as bailian_key, patch.object(tts.eleven, "key_status", return_value={"configured": False}), patch.object(sys, "stdout", new=io.StringIO()) as out:
-                tts.cmd_status(None)
-                self.assertIn("onboarding: 需要,运行 ui 在顶部模型设置中配置 ElevenLabs API Key", out.getvalue())
-                with patch.object(tts.LocalUI, "serve", autospec=True) as serve:
-                    tts.cmd_ui(SimpleNamespace(page="voices", port=0, no_open=True))
-                self.addCleanup(shutil.rmtree, serve.call_args.args[0].workdir)
-                self.assertEqual(serve.call_args.args[-1], "home")
-                bailian_key.assert_not_called()
-
     def test_status_and_ui_exit_report_only_current_model_config(self):
-        tts.save_favorites(["flash-only"])
-        tts.save_favorites(["plus-only"], tts.PLUS_MODEL)
-        tts.eleven.save_favorites([{"voice": "eleven-only", "name": "Eleven"}])
-        for model, expected, absent in ((tts.MODEL, "flash-only", ["plus-only", "eleven-only"]),
-                                        (tts.PLUS_MODEL, "plus-only", ["flash-only", "eleven-only"]),
-                                        (tts.NEXT_MODEL, "声音描述:沉稳女声", ["flash-only", "plus-only", "eleven-only"]),
-                                        *[(m, "eleven-only", ["flash-only", "plus-only"]) for m in tts.eleven.MODELS]):
-            settings = {"model": model, "description": "沉稳女声", "workspace_id": "llm-test"}
-            for command in ("status", "ui"):
-                with self.subTest(model=model, command=command), patch.object(tts, "load_settings", return_value=settings), patch.object(tts, "deps_status", return_value={"dashscope": True, "ffmpeg": True}), patch.object(tts, "key_status", return_value={"configured": False}) as bailian_key, patch.object(tts.eleven, "key_status", return_value={"configured": True, "masked": "mock-key", "source": "env"}), patch.object(sys, "stdout", new=io.StringIO()) as out:
-                    if command == "status":
-                        tts.cmd_status(None)
-                        self.assertEqual(out.getvalue().splitlines()[-1].startswith("onboarding: "), True)
-                        if model in tts.eleven.MODELS:
-                            self.assertEqual(out.getvalue().splitlines()[-1], "onboarding: 不需要")
-                    else:
-                        with patch.object(tts.LocalUI, "serve", autospec=True) as serve:
-                            tts.cmd_ui(SimpleNamespace(page="voices", port=0, no_open=True))
-                        self.addCleanup(shutil.rmtree, serve.call_args.args[0].workdir)
+        tts.save_favorites(["qwen-only"])
+        tts.doubao.save_favorites([{"voice": "doubao-only", "name": "豆包"}])
+        for model, expected, absent in ((tts.MODEL, "qwen-only", "doubao-only"), (tts.doubao.MODEL, "doubao-only", "qwen-only")):
+            tts.save_settings({"model": model})
+            with self.subTest(model=model), patch.object(tts, "deps_status", return_value={"dashscope": True, "ffmpeg": True}), patch.object(tts.LocalUI, "serve", autospec=True) as serve:
+                for run in (lambda: tts.cmd_status(None), lambda: tts.cmd_ui(SimpleNamespace(page="voices", port=0, no_open=True))):
+                    with patch.object(sys, "stdout", new=io.StringIO()) as out:
+                        run()
                     self.assertIn(expected, out.getvalue())
                     self.assertIn("默认模型:" + model, out.getvalue())
-                    for value in absent:
-                        self.assertNotIn(value, out.getvalue())
-                    if model in tts.eleven.MODELS:
-                        bailian_key.assert_not_called()
+                    self.assertNotIn(absent, out.getvalue())
+                self.addCleanup(shutil.rmtree, serve.call_args.args[0].workdir)
+                self.assertEqual(serve.call_args.args[-1], "home")
 
-
-class V4Tests(ModelTestBase):
-    def args(self, model=tts.V4_MODEL, **kw):
+class QwenTests(ModelTestBase):
+    def args(self, model=tts.MODEL, **kw):
         return SimpleNamespace(**{**dict(synth_settings={"model": model}, rate=1.0, pitch=1.0, volume=50, emotion=None,
-                                         instruct=None, voice=tts.builtin_voice(model), lang=None, duration=None), **kw})
+                                         instruct=None, voice=tts.DEFAULT_VOICE, lang=None, duration=None), **kw})
 
     def test_catalog_and_languages(self):
-        voices = tts.load_catalog(tts.V4_MODEL)
+        voices = tts.load_catalog()
         self.assertEqual(len({v["voice"] for v in voices}), 33)
         self.assertTrue(all(v["voice"].endswith("_v4") for v in voices))
-        self.assertIn(tts.V4_DEFAULT_VOICE, [v["voice"] for v in voices])
+        self.assertIn(tts.DEFAULT_VOICE, [v["voice"] for v in voices])
         codes = [x["code"] for x in tts.load_languages()]
         self.assertEqual(len(codes), len(set(codes)))
         self.assertLessEqual({"zh", "en", "zh-sh", "zh-yue", "zh-cmn-tw"}, set(codes))
-        self.assertEqual(tts.describe("xuyanchu_v4", tts.V4_MODEL), "xuyanchu_v4(许言初·女)")
-
-    def test_voices_do_not_cross_generations(self):
-        clone = tts.V4_MODEL + "-ygd-" + "a" * 32
-        with patch.object(sys, "stderr", new=io.StringIO()) as err:
-            for voice in ("longanhuan_v4", "Ethan_v4", clone):
-                tts.check_voice(voice, tts.V4_MODEL)
-        self.assertEqual(err.getvalue(), "")
-        for model, voice in ((tts.V4_MODEL, "longanhuan_v3.1"), (tts.V4_MODEL, tts.MODEL + "-ygd-" + "a" * 32),
-                             (tts.MODEL, "longanhuan_v4"), (tts.PLUS_MODEL, "longanhuan_v4"), (tts.MODEL, clone), (tts.PLUS_MODEL, clone)):
-            with self.subTest(model=model, voice=voice), self.assertRaises(SystemExit):
-                tts.check_voice(voice, model)
-        for voice in ("longanhuan_v4", clone):
-            self.assertTrue(tts.is_bailian_voice(voice))
-
-    def test_favorites_are_independent_and_not_inherited(self):
-        tts.save_favorites(["longanhuan_v3.1"])
-        self.assertEqual(tts.load_favorites(tts.V4_MODEL), [])
-        self.assertEqual(tts.default_voice(tts.V4_MODEL), ("longanhuan_v4", "内置默认"))
-        tts.save_favorites(["xuyanchu_v4"], tts.V4_MODEL)
-        self.assertEqual(tts.default_voice(tts.V4_MODEL), ("xuyanchu_v4", "Qwen-Audio-4 收藏第 1 个"))
-        self.assertEqual(tts.load_favorites(), ["longanhuan_v3.1"])
-        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), ["longanhuan_v3.1"])
+        self.assertEqual(tts.describe("xuyanchu_v4", tts.MODEL), "xuyanchu_v4(许言初·女)")
 
     def test_sdk_receives_language_and_duration_only_when_set(self):
         sdk = SimpleNamespace(SpeechSynthesizer=MagicMock(), AudioFormat=SimpleNamespace(WAV_24000HZ_MONO_16BIT="wav"))
@@ -1024,7 +736,7 @@ class V4Tests(ModelTestBase):
         with patch.dict(sys.modules, {"dashscope.audio.tts_v2": sdk}), patch.object(tts, "init_dashscope"), patch.object(tts, "normalize"), patch.object(tts, "duration", return_value=5):
             tts.synth_to_file("longanhuan_v4", "你好", None, self.args(lang="zh-sh", duration=5.0), "out.wav")
             sent = sdk.SpeechSynthesizer.call_args.kwargs
-            self.assertEqual((sent["model"], sent["language_hints"], sent["additional_params"]), (tts.V4_MODEL, ["zh-sh"], {"duration": 5.0}))
+            self.assertEqual((sent["model"], sent["language_hints"], sent["additional_params"]), (tts.MODEL, ["zh-sh"], {"duration": 5.0}))
             tts.synth_to_file("longanhuan_v4", "你好", None, self.args(), "out.wav")
             self.assertFalse({"language_hints", "additional_params"} & set(sdk.SpeechSynthesizer.call_args.kwargs))
 
@@ -1037,12 +749,9 @@ class V4Tests(ModelTestBase):
                                 ("<strong>你<strong>好</strong></strong>", {}, "成对")):
             with self.subTest(text=text, kw=kw), self.assertRaisesRegex(SystemExit, error):
                 tts.validate_synthesis("longanhuan_v4", text, None, self.args(**kw))
-        for model in tts.READ_LIMIT_CAPS:
-            if model == tts.V4_MODEL:
-                continue
-            for text, kw in ((ok, {}), ("你好", {"lang": "zh-sh"}), ("你好", {"duration": 3.0})):
-                with self.subTest(model=model, kw=kw), self.assertRaisesRegex(SystemExit, "仅 qwen-audio-4-tts 支持"):
-                    tts.validate_synthesis("", text, None, self.args(model, **kw))
+        for text, kw in ((ok, {}), ("你好", {"lang": "zh-sh"}), ("你好", {"duration": 3.0})):
+            with self.subTest(kw=kw), self.assertRaisesRegex(SystemExit, "仅 qwen-audio-4-tts 支持"):
+                tts.validate_synthesis(tts.doubao.DEFAULT_VOICE, text, None, self.args(tts.doubao.MODEL, **kw))
 
     def test_script_language_persists_duration_is_one_shot_and_subtitles_are_clean(self):
         source = Path(self.tmp.name) / "script.txt"
@@ -1064,28 +773,28 @@ class V4Tests(ModelTestBase):
                             ("@duration nan\n@duration 4\n第一段", ":1 目标时长"), ("@lang bad\n@lang zh-sh\n第一段", ":1 不支持的语种代码")):
             source.write_text(text, encoding="utf-8")
             with self.subTest(text=text), self.assertRaisesRegex(SystemExit, error):
-                tts.parse_script(str(source), "longanhuan_v4", None, tts.V4_MODEL)
+                tts.parse_script(str(source), "longanhuan_v4", None, tts.MODEL)
 
-    def test_script_rejects_unused_v4_settings_on_other_models(self):
+    def test_script_rejects_unused_qwen_settings_on_doubao(self):
         source = Path(self.tmp.name) / "script.txt"
         for text, line in (("第一段\n@lang zh-sh", 2), ("@duration 3\n第一段", 1)):
             source.write_text(text, encoding="utf-8")
             with self.subTest(text=text), self.assertRaisesRegex(SystemExit, f":{line} .*仅 qwen-audio-4-tts 支持"):
-                tts.parse_script(str(source), tts.DEFAULT_VOICE, None, tts.MODEL)
+                tts.parse_script(str(source), tts.doubao.DEFAULT_VOICE, None, tts.doubao.MODEL)
 
     def test_selected_text_drops_strong_markup(self):
         self.assertEqual(tts.clean_markdown("是<strong>明天</strong>，不是今天。</strong>"), "是明天，不是今天。")
 
     def test_studio_state_and_language_preview(self):
         ui, routes = self.studio_routes()
-        with patch.object(tts, "load_settings", return_value={"model": tts.MODEL}):
+        with patch.object(tts, "load_settings", return_value={"model": tts.doubao.MODEL}):
             self.assertEqual(routes["GET", "/state"]({}, b"", "")["languages"], [])
-        settings = {"model": tts.V4_MODEL}
+        settings = {"model": tts.MODEL}
         with patch.object(tts, "load_settings", return_value=settings), patch.object(ui, "say", return_value=("/audio", 1)) as say:
             state = routes["GET", "/state"]({}, b"", "")
             self.assertEqual((len(state["catalog"]), state["favorites"]), (33, []))
             self.assertIn("zh-sh", [x["code"] for x in state["languages"]])
-            send = lambda **kw: routes["POST", "/say"]({}, json.dumps({"voice": "longanhuan_v4", "text": "你好", "model": tts.V4_MODEL, **kw}).encode(), "")
+            send = lambda **kw: routes["POST", "/say"]({}, json.dumps({"voice": "longanhuan_v4", "text": "你好", "model": tts.MODEL, **kw}).encode(), "")
             self.assertFalse(send()["cached"])
             self.assertFalse(send(lang="zh-sh")["cached"])
             self.assertTrue(send(lang="zh-sh")["cached"])

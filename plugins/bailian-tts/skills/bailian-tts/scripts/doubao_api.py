@@ -6,13 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 
-from elevenlabs_api import atomic_write
 
 MODEL = "doubao-seed-tts-3.0"
 MODELS = (MODEL,)
@@ -33,6 +33,18 @@ CUSTOM_NAME_RE = re.compile(r"""\A
     [A-Za-z][A-Za-z0-9_-]{6,254}[A-Za-z0-9]\Z""", re.VERBOSE)
 KEY_CONSOLE = "https://console.volcengine.com/speech/new/setting/apikeys?projectName=default"
 _CATALOG = Path(__file__).resolve().parent.parent / "references" / "doubao-voices.json"
+
+
+def atomic_write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def read_key():
