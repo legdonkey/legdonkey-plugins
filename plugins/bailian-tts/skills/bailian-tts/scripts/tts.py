@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""语音合成工作台(文本合成跟随默认模型；百炼音色管理与复刻支持 Flash / Plus)。
+"""语音合成工作台(文本合成跟随默认模型；百炼音色管理与复刻支持 Flash / Plus / Qwen-Audio-4)。
 
 - voices:  列出系统音色(与官方对齐);--mine 列出账号下全部复刻音色,标出哪些本模型可用
 - preview: 合成一句并播放(试听)
@@ -15,6 +15,7 @@
 
 指令(instruction):任意自然语言,≤100 字符(汉字计 2),系统音色与复刻音色都支持。
 文本内可直接嵌入 [excited]、[laughing] 等情感/富语言标签。
+qwen-audio-4-tts 另支持 --lang(语种、方言、口音)、--duration(目标时长)和文本内 <strong> 重音标记。
 
 API key:环境变量 DASHSCOPE_API_KEY → 文件 ~/.dashscope_key(权限 600,可在工作台「开始」页校验后保存)。
 依赖:dashscope、ffmpeg、afplay(macOS 播放)。
@@ -27,24 +28,30 @@ import elevenlabs_api as eleven
 
 MODEL = "qwen-audio-3.1-tts-flash"
 PLUS_MODEL = "qwen-audio-3.1-tts-plus"
-BAILIAN_VOICE_MODELS = (MODEL, PLUS_MODEL)
+V4_MODEL = "qwen-audio-4-tts"
+BAILIAN_VOICE_MODELS = (MODEL, PLUS_MODEL, V4_MODEL)
 NEXT_MODEL = "qwen-audio-3.1-tts-next"
-READ_LIMIT_CAPS = {MODEL: 20000, PLUS_MODEL: 20000, NEXT_MODEL: 2800, eleven.MODEL: 2000,
+READ_LIMIT_CAPS = {MODEL: 20000, PLUS_MODEL: 20000, V4_MODEL: 20000, NEXT_MODEL: 2800, eleven.MODEL: 2000,
                    eleven.TURBO_MODEL: 2000, doubao.MODEL: doubao.TEXT_LIMIT}
 DEFAULT_READ_LIMIT = 1500
 SETTINGS_PATH = os.path.expanduser("~/.config/bailian-tts/settings.json")
 UI_PORT_PATH = os.path.expanduser("~/.config/bailian-tts/ui-port")
 DEFAULT_VOICE = "longanhuan_v3.1"
+V4_DEFAULT_VOICE = "longanhuan_v4"
+V4_MAX_DURATION = 60  # 目标时长上限(秒)
 DEFAULT_SAMPLE = "这次活动的效果，真是出乎我的意料。"
 EMOTION_ZH = {"neutral": "平静", "happy": "开心", "angry": "生气", "sad": "难过",
               "surprised": "惊讶", "fearful": "害怕", "disgusted": "厌恶"}
 INSTRUCTION_LIMIT = 100
 CLONE_LANGS = ["zh", "en", "fr", "de", "ja", "ko", "ru", "pt", "th", "id", "vi", "it", "es", "ms", "fil", "ar"]
 TAG = re.compile(r"\[[^\[\]]*\]")
+STRONG = re.compile(r"</?strong>")
 
 _CATALOG_PATH = os.path.join(os.path.dirname(__file__), "..", "references", "voices.json")
+_V4_CATALOG_PATH = os.path.join(os.path.dirname(__file__), "..", "references", "voices-v4.json")
 FAV_PATH = os.path.expanduser("~/.config/bailian-tts/favorites.txt")
 PLUS_FAV_PATH = os.path.expanduser("~/.config/bailian-tts/plus-favorites.txt")
+V4_FAV_PATH = os.path.expanduser("~/.config/bailian-tts/v4-favorites.txt")
 KEY_PATH = os.path.expanduser("~/.dashscope_key")
 KEY_CONSOLE = "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key"
 
@@ -136,17 +143,44 @@ def synth_next(text, settings, rate=1.0, volume=50):
 
 
 def bailian_voice_model(settings=None):
-    """百炼管理入口只接受当前 Flash / Plus，不代替其他模型选择 Flash。"""
+    """百炼管理入口只接受当前 Flash / Plus / Qwen-Audio-4，不代替其他模型选择 Flash。"""
     model = (settings or load_settings())["model"]
     if model not in BAILIAN_VOICE_MODELS:
-        sys.exit("当前默认模型不支持百炼音色管理或声音复刻，请先在顶部切换为 Flash 或 Plus")
+        sys.exit("当前默认模型不支持百炼音色管理或声音复刻，请先在顶部切换为 Flash、Plus 或 Qwen-Audio-4")
     return model
 
 
 def load_catalog(model=None):
+    if model == V4_MODEL:
+        with open(_V4_CATALOG_PATH, encoding="utf-8") as f:
+            return json.load(f)["voices"]
     with open(_CATALOG_PATH, encoding="utf-8") as f:
         voices = json.load(f)["voices"]
     return [v for v in voices if v.get("plus")] if model == PLUS_MODEL else voices
+
+
+def load_languages():
+    """qwen-audio-4-tts 支持的语种、方言与口音:[{code, name, group}]。"""
+    with open(_V4_CATALOG_PATH, encoding="utf-8") as f:
+        return json.load(f)["languages"]
+
+
+def check_v4_options(model, text="", lang=None, seconds=None):
+    """语种、目标时长与重音标记只有 qwen-audio-4-tts 支持;其它模型会忽略参数或把标记读出来,所以合成前拦下。"""
+    marks = STRONG.findall(text)
+    if model != V4_MODEL:
+        used = [name for name, on in (("--lang / @lang", lang), ("--duration / @duration", seconds is not None),
+                                      ("<strong> 重音标记", marks)) if on]
+        if used:
+            sys.exit(f"{'、'.join(used)} 仅 {V4_MODEL} 支持,当前模型是 {model};请移除,或在工作台切换模型。")
+        return
+    if lang and lang not in {x["code"] for x in load_languages()}:
+        dialects = " ".join(f"{x['code']}({x['name']})" for x in load_languages() if x["group"] != "其他语言")
+        sys.exit(f"不支持的语种代码:{lang}。常用:{dialects};其余见 references/voices-v4.json")
+    if seconds is not None and not 0 < seconds <= V4_MAX_DURATION:
+        sys.exit(f"目标时长须大于 0 且不超过 {V4_MAX_DURATION} 秒:{seconds:g}")
+    if marks != ["<strong>", "</strong>"] * (len(marks) // 2):
+        sys.exit("重音标记要成对书写且不能嵌套:<strong>词语</strong>")
 
 
 def voice_entry(voice, model=None):
@@ -166,14 +200,16 @@ def check_voice(voice, model=MODEL):
     for other in BAILIAN_VOICE_MODELS:
         if other != model and voice.startswith(other + "-"):
             sys.exit(f"音色 {voice} 属于 {other},不能用于 {model}。")
+    if (model == V4_MODEL) != voice.endswith("_v4") and re.search(r"_v(3\.\d|4)$", voice):
+        sys.exit(f"系统音色 {voice} 不属于 {model}:{V4_MODEL} 的系统音色以 _v4 结尾,3.1 系列以 _v3.1 结尾,不能混用。")
     if model == PLUS_MODEL and voice_entry(voice, MODEL):
         sys.exit(f"系统音色 {voice} 仅 {MODEL} 支持,不能用于 {PLUS_MODEL}。Plus 系统音色仅支持 {' / '.join(v['voice'] for v in load_catalog(PLUS_MODEL))},或使用本模型的复刻音色。")
-    print(f"⚠ {voice} 不在 {model} 的音色 catalog 中(系统音色以 _v3.1 结尾)。"
+    print(f"⚠ {voice} 不在 {model} 的音色 catalog 中(系统音色以 {'_v4' if model == V4_MODEL else '_v3.1'} 结尾)。"
           "若是官方新增音色可继续;报 411 即音色不属于本模型。", file=sys.stderr)
 
 
 def is_bailian_voice(voice):
-    return bool(voice_entry(voice, MODEL)) or any(voice.startswith(m + "-") for m in BAILIAN_VOICE_MODELS)
+    return bool(voice_entry(voice, MODEL) or voice_entry(voice, V4_MODEL)) or any(voice.startswith(m + "-") for m in BAILIAN_VOICE_MODELS)
 
 
 def voice_api(model):
@@ -316,7 +352,7 @@ def _clamp(x, lo, hi):
     return max(lo, min(hi, x))
 
 
-def synth(voice, text, instruction=None, rate=1.0, pitch=1.0, volume=50, model=MODEL):
+def synth(voice, text, instruction=None, rate=1.0, pitch=1.0, volume=50, model=MODEL, lang=None, seconds=None):
     from dashscope.audio.tts_v2 import SpeechSynthesizer, AudioFormat
     init_dashscope()
     kw: dict = dict(model=model, voice=voice, format=AudioFormat.WAV_24000HZ_MONO_16BIT,
@@ -324,6 +360,10 @@ def synth(voice, text, instruction=None, rate=1.0, pitch=1.0, volume=50, model=M
               volume=int(_clamp(volume, 0, 100)))
     if instruction:
         kw["instruction"] = instruction
+    if lang:
+        kw["language_hints"] = [lang]
+    if seconds is not None:
+        kw["additional_params"] = {"duration": seconds}
     try:
         audio = SpeechSynthesizer(**kw).call(text)
         if isinstance(audio, (bytes, bytearray)) and len(audio) > 2000:
@@ -361,7 +401,7 @@ def doubao_pitch_volume(pitch, volume):
             round(2 ** ((_clamp(volume, 0, 100) - 50) / 50), 2))
 
 
-def synth_for_model(voice, text, instr, settings, rate=1.0, pitch=1.0, volume=50, activate=False):
+def synth_for_model(voice, text, instr, settings, rate=1.0, pitch=1.0, volume=50, activate=False, lang=None, seconds=None):
     if settings["model"] == doubao.MODEL:
         semitones, gain = doubao_pitch_volume(pitch, volume)
         tuned = {**({"pitch": semitones} if semitones else {}), **({"volume": gain} if gain != 1.0 else {})}
@@ -370,12 +410,14 @@ def synth_for_model(voice, text, instr, settings, rate=1.0, pitch=1.0, volume=50
         return eleven.synth(text, voice, settings["model"])
     if settings["model"] == NEXT_MODEL:
         return synth_next(text, settings, rate, volume)
-    return synth(voice, text, instr, rate, pitch, volume, settings["model"])
+    extra = {**({"lang": lang} if lang else {}), **({"seconds": seconds} if seconds is not None else {})}
+    return synth(voice, text, instr, rate, pitch, volume, settings["model"], **extra)
 
 
 def synth_to_file(voice, text, instr, a, out_path):
     raw = synth_for_model(voice, text, instr, a.synth_settings, a.rate, a.pitch, a.volume,
-                          activate=getattr(a, "activate", False))
+                          activate=getattr(a, "activate", False), lang=getattr(a, "lang", None),
+                          seconds=getattr(a, "duration", None))
     if not raw:
         sys.exit("✗ 合成失败(411 = 音色不属于本模型;指令过长或格式异常也会失败)")
     normalize(raw, out_path)
@@ -383,7 +425,7 @@ def synth_to_file(voice, text, instr, a, out_path):
 
 
 def fav_path(model=MODEL):
-    return PLUS_FAV_PATH if model == PLUS_MODEL else FAV_PATH
+    return {PLUS_MODEL: PLUS_FAV_PATH, V4_MODEL: V4_FAV_PATH}.get(model, FAV_PATH)
 
 
 def load_favorites(model=MODEL):
@@ -402,9 +444,15 @@ def save_favorites(favs, model=MODEL):
         f.write("".join(v + "\n" for v in favs))
 
 
+def builtin_voice(model=MODEL):
+    return V4_DEFAULT_VOICE if model == V4_MODEL else DEFAULT_VOICE
+
+
 def default_voice(model=MODEL):
     favs = load_favorites(model)
-    return (favs[0], "Plus 收藏第 1 个" if model == PLUS_MODEL else "收藏第 1 个") if favs else (DEFAULT_VOICE, "内置默认")
+    if favs:
+        return favs[0], {PLUS_MODEL: "Plus ", V4_MODEL: "Qwen-Audio-4 "}.get(model, "") + "收藏第 1 个"
+    return builtin_voice(model), "内置默认"
 
 
 def cmd_fav(a):
@@ -423,7 +471,7 @@ def cmd_fav(a):
         favs = [v for v in favs if v not in a.voices]
         save_favorites(favs, model)
     if not favs:
-        print(f"收藏为空({fav_path(model)})。未指定 -v 时使用内置默认 {DEFAULT_VOICE}。用 fav add <音色> 添加。")
+        print(f"收藏为空({fav_path(model)})。未指定 -v 时使用内置默认 {builtin_voice(model)}。用 fav add <音色> 添加。")
         return
     print(f"收藏音色({fav_path(model)}):第 1 个为未指定 -v 时的默认音色\n")
     for i, v in enumerate(favs, 1):
@@ -435,7 +483,7 @@ def cmd_fav(a):
 def describe(voice, model=None):
     if (model or load_settings()["model"]) == doubao.MODEL:
         return f"{doubao.voice_name(voice)}({voice})"
-    v = voice_entry(voice)
+    v = voice_entry(voice) or voice_entry(voice, V4_MODEL)
     return f"{voice}({v['name']}·{v['gender']})" if v else voice
 
 
@@ -460,6 +508,9 @@ def cmd_voices(a):
             if v.get("usage"):
                 print(f"        适用: {v['usage']}")
         print()
+    if target_model == V4_MODEL:
+        print("方言与口音:--lang <代码>,所有音色都支持:" +
+              " ".join(f"{x['code']}({x['name']})" for x in load_languages() if x["group"] in ("方言", "口音")))
     print("指令:--instruct \"自然语言描述\"(≤100 字符,汉字计 2);文本内标签见 references/voices.md")
     print("数据来源(以官方为准):https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list")
 
@@ -644,7 +695,7 @@ class LocalUI:
         self.audio[key] = data
         return f"/audio?t={self.token}&k={key}"
 
-    def say(self, voice, text, instruction=None, settings=None, model=None, activate=False):
+    def say(self, voice, text, instruction=None, settings=None, model=None, activate=False, lang=None):
         """合成并暂存在内存,返回 (页面可用的音频地址, 时长秒)。"""
         import types
         key = str(next(self._ids))
@@ -655,7 +706,7 @@ class LocalUI:
             secs = duration(path)
         else:
             use_model = model or (settings["model"] if settings and settings.get("model") in BAILIAN_VOICE_MODELS else MODEL)
-            secs = synth_to_file(voice, text, instruction, types.SimpleNamespace(rate=1.0, pitch=1.0, volume=50, synth_settings={"model": use_model}), path)
+            secs = synth_to_file(voice, text, instruction, types.SimpleNamespace(rate=1.0, pitch=1.0, volume=50, lang=lang, synth_settings={"model": use_model}), path)
         with open(path, "rb") as audio:
             return self.register_audio(audio.read()), round(secs, 2)
 
@@ -844,7 +895,7 @@ def cmd_ui(a):
     还没配置 key 时总是先打开「开始」页。"""
     ui = LocalUI("studio.html")
     doubao_created = []
-    created, takes, log = [], {}, {"key_saved": False, "say_installed": False, "openlogi": "", "hotkey": ""}  # takes:(音色, 句子, 指令) → (音频地址, 时长),本次会话内不重复合成
+    created, takes, log = [], {}, {"key_saved": False, "say_installed": False, "openlogi": "", "hotkey": ""}  # takes:(音色, 句子, 指令, 语种) → (音频地址, 时长),本次会话内不重复合成
     current = load_settings()
     active_key = model_key_status(current["model"])
     page = a.page if active_key["configured"] else "home"
@@ -857,7 +908,8 @@ def cmd_ui(a):
         model = current["model"]
         return {"version": version, "settings": current, "model": model, "key": key_status(), "deps": deps_status(), "console": KEY_CONSOLE,
                 "catalog": load_catalog(model) if model in BAILIAN_VOICE_MODELS else [],
-                "favorites": load_favorites(model) if model in BAILIAN_VOICE_MODELS else [], "sample": DEFAULT_SAMPLE,
+                "favorites": load_favorites(model) if model in BAILIAN_VOICE_MODELS else [],
+                "languages": load_languages() if model == V4_MODEL else [], "sample": DEFAULT_SAMPLE,
                 "platform": sys.platform, "eleven_key": eleven.key_status(), "eleven_favorites": eleven.favorites(),
                 "doubao_key": doubao.key_status(), "doubao_favorites": doubao.favorites(), "doubao_catalog": doubao.catalog(),
                 "doubao_clones": doubao.clones(), "doubao_clone_fee": doubao.CLONE_FEE,
@@ -915,15 +967,17 @@ def cmd_ui(a):
             return {"error": ("Doubao-Seed-TTS-3.0" if api is doubao else "ElevenLabs") + " 不能使用百炼音色 ID"}
         if settings["model"] in BAILIAN_VOICE_MODELS:
             check_voice(voice, settings["model"])
+        lang = (d.get("lang") or "").strip() or None
+        check_v4_options(settings["model"], text, lang)
         instr = None
         if settings["model"] in (*BAILIAN_VOICE_MODELS, doubao.MODEL):
             instr = resolve_instruction((d.get("instruct") or "").strip() or None, None)
-        k = (voice, text, instr, json.dumps(settings, sort_keys=True))
+        k = (voice, text, instr, lang, json.dumps(settings, sort_keys=True))
         cached = k in takes
         activate = api is doubao and d.get("activate") is True
         if not cached:
             try:
-                takes[k] = ui.say(voice, text, instr, settings, activate=activate)
+                takes[k] = ui.say(voice, text, instr, settings, activate=activate, **({"lang": lang} if lang else {}))
             except doubao.ActivationRequired as e:
                 return {"error": str(e), "needs_activation": True, "fee": doubao.CLONE_FEE}
         url, secs = takes[k]
@@ -993,10 +1047,11 @@ def cmd_ui(a):
         favs = load_favorites(MODEL)
         if d["voice"] in favs:
             save_favorites([v for v in favs if v != d["voice"]], MODEL)
-        if os.path.exists(PLUS_FAV_PATH):
-            favs = load_favorites(PLUS_MODEL)
-            if d["voice"] in favs:
-                save_favorites([v for v in favs if v != d["voice"]], PLUS_MODEL)
+        for model in (PLUS_MODEL, V4_MODEL):
+            if os.path.exists(fav_path(model)):
+                favs = load_favorites(model)
+                if d["voice"] in favs:
+                    save_favorites([v for v in favs if v != d["voice"]], model)
         return {"deleted": d["voice"]}
 
     def say_state(q, body, ctype):
@@ -1135,6 +1190,7 @@ def doubao_instruction(voice, instr, emotion):
 
 def validate_synthesis(voice, text, instr, a):
     model = a.synth_settings["model"]
+    check_v4_options(model, text, getattr(a, "lang", None), getattr(a, "duration", None))
     if model == doubao.MODEL:
         doubao_instruction(voice, instr, a.emotion)
     elif model in BAILIAN_VOICE_MODELS:
@@ -1184,11 +1240,19 @@ def cmd_gen(a):
     print(f"✅ {a.out}  ({synth_to_file(a.voice, text, instr, a, a.out):.2f}s)")
 
 
-def parse_script(path, voice, instruct, model=MODEL, rate=1.0):
+def parse_script(path, voice, instruct, model=MODEL, rate=1.0, lang=None):
     """脚本格式:每个非空行是一段;`#` 开头为注释;
     `@voice <音色>` / `@instruct <指令>` / `@rate <0.5-2.0>` 设置之后各段的音色、指令与语速,
-    `@instruct` 留空即清除,`@rate` 留空即回到命令行的 --rate。"""
-    segs, default_rate = [], rate
+    `@instruct` 留空即清除,`@rate` 留空即回到命令行的 --rate。
+    `@lang <代码>` 设置之后各段的语种或方言,留空即回到命令行的 --lang;`@duration <秒>` 只管紧接着的那一段
+    (这两项仅 qwen-audio-4-tts 支持)。"""
+    segs, default_rate, default_lang, seconds, seconds_line = [], rate, lang, None, 0
+
+    def check(n, **option):  # 逐行校验:后面被改写或没有用到的设置也要报错
+        try:
+            check_v4_options(model, **option)
+        except SystemExit as e:
+            sys.exit(f"{path}:{n} {e}")
     for n, line in enumerate(open(path, encoding="utf-8"), 1):
         line = line.strip()
         if not line or line.startswith("#"):
@@ -1206,10 +1270,23 @@ def parse_script(path, voice, instruct, model=MODEL, rate=1.0):
                     rate = None
                 if rate is None or not 0.5 <= rate <= 2.0:
                     sys.exit(f"{path}:{n} @rate 须为 0.5～2.0 的数字,留空则回到命令行的 --rate:{line}")
+            elif key == "lang":
+                lang = val.strip() or default_lang
+                check(n, lang=val.strip())
+            elif key == "duration":
+                try:
+                    seconds, seconds_line = float(val), n
+                except ValueError:
+                    sys.exit(f"{path}:{n} @duration 须为秒数:{line}")
+                check(n, seconds=seconds)
             else:
-                sys.exit(f"{path}:{n} 未知指令行:{line}(只支持 @voice / @instruct / @rate)")
+                sys.exit(f"{path}:{n} 未知指令行:{line}(只支持 @voice / @instruct / @rate / @lang / @duration)")
             continue
-        segs.append({"line": n, "voice": voice, "instruction": instruct, "rate": rate, "text": line})
+        segs.append({"line": n, "voice": voice, "instruction": instruct, "rate": rate, "text": line,
+                     **({"lang": lang} if lang else {}), **({"target_duration": seconds} if seconds is not None else {})})
+        seconds = None
+    if seconds is not None:
+        sys.exit(f"{path}:{seconds_line} @duration 后面没有要合成的段落")
     if not segs:
         sys.exit(f"{path} 里没有可合成的文本行")
     for s in segs:
@@ -1225,8 +1302,9 @@ def srt_time(t):
 
 
 def cmd_script(a):
-    segs = parse_script(a.file, a.voice, a.instruct, a.synth_settings["model"], a.rate)
-    seg_args = lambda s: argparse.Namespace(**{**vars(a), "rate": s["rate"]})  # 每段用自己的语速
+    segs = parse_script(a.file, a.voice, a.instruct, a.synth_settings["model"], a.rate, getattr(a, "lang", None))
+    # 每段用自己的语速、语种与目标时长
+    seg_args = lambda s: argparse.Namespace(**{**vars(a), "rate": s["rate"], "lang": s.get("lang"), "duration": s.get("target_duration")})
     for s in segs:
         validate_synthesis(s["voice"], s["text"], s["instruction"], seg_args(s))
         s["instruction"] = resolve_instruction(s["instruction"], a.emotion)
@@ -1235,11 +1313,12 @@ def cmd_script(a):
     for i, s in enumerate(segs, 1):
         s["file"] = f"{i:03d}.wav"
         speed = "" if s["rate"] == 1.0 else f" | 语速 {s['rate']:g}"
+        speed += (f" | {s['lang']}" if s.get("lang") else "") + (f" | 目标 {s['target_duration']:g}s" if "target_duration" in s else "")
         print(f"[{i}/{len(segs)}] {describe(s['voice'], a.synth_settings['model'])} | {s['instruction'] or '无指令'}{speed} | {s['text'][:30]}")
         s["duration"] = round(synth_to_file(s["voice"], s["text"], s["instruction"], seg_args(s),
                                             os.path.join(a.out_dir, s["file"])), 3)
         s["start"], s["end"] = round(t, 3), round(t + s["duration"], 3)
-        subtitle = TAG.sub("", s["text"]).strip()
+        subtitle = STRONG.sub("", TAG.sub("", s["text"])).strip()
         if subtitle:
             srt.append(f"{len(srt) + 1}\n{srt_time(s['start'])} --> {srt_time(s['end'])}\n{subtitle}\n")
         t = s["end"] + a.gap
@@ -1276,7 +1355,8 @@ SAY_FIRST, SAY_SIZE = 80, 180  # 首段短一些,尽快开口;后续每段约 18
 
 
 def clean_markdown(text):
-    """去掉代码块与 Markdown 符号,只留要念的文字。"""
+    """去掉代码块与 Markdown 符号,只留要念的文字。选中的 <strong> 是原文排版,不当作重音标记。"""
+    text = STRONG.sub("", text)
     text = re.sub(r"```.*?```", " ", text, flags=re.S)                    # 代码块不念
     text = re.sub(r"`([^`]*)`", r"\1", text)                              # 行内代码只留内容
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)                      # 图片
@@ -1441,7 +1521,8 @@ def speak_segments(parts, voice, instr, a):
 
     def job(i):
         try:
-            raw = synth_for_model(voice, parts[i], instr, a.synth_settings, a.rate, a.pitch, a.volume)
+            raw = synth_for_model(voice, parts[i], instr, a.synth_settings, a.rate, a.pitch, a.volume,
+                                  **({"lang": a.lang} if getattr(a, "lang", None) else {}))
         except doubao.ActivationRequired as e:
             say_log(str(e))
             if a.clipboard:
@@ -1844,6 +1925,7 @@ def cmd_say(a):
     model = a.synth_settings["model"]
     rate, pitch, volume = getattr(a, "rate", 1.0), getattr(a, "pitch", 1.0), getattr(a, "volume", 50)
     try:
+        check_v4_options(model, lang=getattr(a, "lang", None))
         if model == doubao.MODEL:
             instr = doubao_instruction(a.voice, a.instruct, a.emotion)
         elif model in BAILIAN_VOICE_MODELS:
@@ -1884,6 +1966,7 @@ def add_synth_opts(sp, allow_activation=True):
     sp.add_argument("--rate", type=float, default=1.0, help="语速 0.5-2.0")
     sp.add_argument("--pitch", type=float, default=1.0, help="音调 0.5-2.0(豆包按半音换算成 -12~12)")
     sp.add_argument("--volume", type=int, default=50, help="音量 0-100(豆包换算成 0.5~2.0 倍)")
+    sp.add_argument("--lang", help=f"语种、方言或口音代码,如 zh-sh 上海话、zh-yue 广东话(仅 {V4_MODEL};清单见 voices --model {V4_MODEL})")
     if allow_activation:
         sp.add_argument("--activate", action="store_true",
                         help=f"确认激活豆包后付费复刻音色:首次合成收取 {doubao.CLONE_FEE} 元音色槽位费并锁定音色")
@@ -1897,20 +1980,22 @@ def main():
     sp.add_argument("--gender", choices=["女", "男"])
     sp.add_argument("--scene", help="按分组或适用场景筛选,如 精品中文 / 新闻播报 / 方言")
     sp.add_argument("--mine", action="store_true", help="列出账号下全部复刻音色(分本模型可用 / 属于其它模型)")
-    sp.add_argument("--model", choices=list(BAILIAN_VOICE_MODELS), help="指定百炼音色模型(默认仅跟随工作台的 Flash/Plus;Next/Eleven/豆包 须显式指定)")
+    sp.add_argument("--model", choices=list(BAILIAN_VOICE_MODELS), help="指定百炼音色模型(默认仅跟随工作台的 Flash/Plus/Qwen-Audio-4;Next/Eleven/豆包 须显式指定)")
     sp.set_defaults(func=cmd_voices)
 
     sp = sub.add_parser("preview", help="合成一句并试听"); add_synth_opts(sp)
     sp.add_argument("--text", help="自定义试听文本"); sp.add_argument("--out", help="保存路径")
+    sp.add_argument("--duration", type=float, help=f"目标时长(秒,≤{V4_MAX_DURATION};仅 {V4_MODEL}。宜为自然时长的 0.5~2 倍)")
     sp.set_defaults(func=cmd_preview)
 
     sp = sub.add_parser("gen", help="合成整段并保存"); add_synth_opts(sp)
     sp.add_argument("--text", help="要合成的文本"); sp.add_argument("--file", help="从文件读取")
     sp.add_argument("--out", required=True, help="输出 wav 路径")
+    sp.add_argument("--duration", type=float, help=f"目标时长(秒,≤{V4_MAX_DURATION};仅 {V4_MODEL}。宜为自然时长的 0.5~2 倍)")
     sp.set_defaults(func=cmd_gen)
 
     sp = sub.add_parser("script", help="按脚本逐段生成 + 字幕 + 拼接音轨"); add_synth_opts(sp)
-    sp.add_argument("file", help="脚本文件(每行一段;@voice / @instruct / @rate 切换设置)")
+    sp.add_argument("file", help="脚本文件(每行一段;@voice / @instruct / @rate / @lang / @duration 切换设置)")
     sp.add_argument("--out-dir", required=True, help="输出目录")
     sp.add_argument("--gap", type=float, default=0.3, help="段间静音秒数(默认 0.3)")
     sp.set_defaults(func=cmd_script)
@@ -1925,7 +2010,7 @@ def main():
     sp.add_argument("--lang", choices=CLONE_LANGS, default="zh", help="录音语种(默认 zh)")
     sp.add_argument("--max-seconds", type=float, default=10.0, dest="max_seconds", help="参考音频最大时长 3-30 秒")
     sp.add_argument("--denoise", action="store_true", help="开启降噪/增强(录音有底噪时用)")
-    sp.add_argument("--model", choices=(*BAILIAN_VOICE_MODELS, doubao.MODEL), help="指定复刻模型(默认跟随工作台的 Flash/Plus/豆包)")
+    sp.add_argument("--model", choices=(*BAILIAN_VOICE_MODELS, doubao.MODEL), help="指定复刻模型(默认跟随工作台的 Flash/Plus/Qwen-Audio-4/豆包)")
     sp.set_defaults(func=cmd_clone)
 
     sp = sub.add_parser("delete", help="删除一个复刻音色")
@@ -1966,7 +2051,7 @@ def main():
     sp = sub.add_parser("fav", help="管理收藏音色(第 1 个为默认音色)")
     sp.add_argument("action", nargs="?", choices=["list", "add", "rm"], default="list")
     sp.add_argument("voices", nargs="*", help="音色(add / rm 时必填,可多个)")
-    sp.add_argument("--model", choices=list(BAILIAN_VOICE_MODELS), help="指定百炼音色模型(默认仅跟随工作台的 Flash/Plus;Next/Eleven/豆包 须显式指定)")
+    sp.add_argument("--model", choices=list(BAILIAN_VOICE_MODELS), help="指定百炼音色模型(默认仅跟随工作台的 Flash/Plus/Qwen-Audio-4;Next/Eleven/豆包 须显式指定)")
     sp.set_defaults(func=cmd_fav)
 
     a = p.parse_args()
@@ -1984,7 +2069,7 @@ def main():
                 p.error("豆包声音复刻需要 --name（后付费）或 --speaker-id（预付费）二选一")
         elif a.target_model not in BAILIAN_VOICE_MODELS:
             cur = a.target_model
-            sys.exit(f"当前默认模型 {cur} 不使用百炼音色库与声音复刻；请在工作台切换为 {MODEL} 或 {PLUS_MODEL}，或显式传 --model 指定。")
+            sys.exit(f"当前默认模型 {cur} 不使用百炼音色库与声音复刻；请在工作台切换为 {' / '.join(BAILIAN_VOICE_MODELS)}，或显式传 --model 指定。")
         else:
             if a.cmd == "clone" and not a.prefix:
                 p.error("clone 需要 --prefix")

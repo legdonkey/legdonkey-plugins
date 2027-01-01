@@ -4,11 +4,11 @@
 
 # bailian-tts
 
-> 一个跨 **Claude Code**、**Codex** 与 **Pi** 的插件（基于开放标准 [skill](https://agentskills.io)）：用阿里百炼 `qwen-audio-3.1-tts-flash` / `qwen-audio-3.1-tts-plus` 把文案合成自然语音。
+> 一个跨 **Claude Code**、**Codex** 与 **Pi** 的插件（基于开放标准 [skill](https://agentskills.io)）：用阿里百炼 `qwen-audio-4-tts`、`qwen-audio-3.1-tts-flash` / `qwen-audio-3.1-tts-plus` 等模型把文案合成自然语音。
 >
 > ← 返回[仓库总览](../../README.md) ｜ 姊妹插件：[privatize-fork](../privatize-fork/)
 
-同一份技能可安装到 Claude Code、Codex 与 Pi。所有文本合成跟随工作台默认模型，支持百炼 Flash / Plus / Next、Eleven v4 / Turbo 与火山引擎豆包 Doubao-Seed-TTS-3.0。Flash 的 68 个系统音色与 Plus 的 4 个旗舰系统音色都接受任意自然语言指令，文案里可以直接嵌入情感与拟声标签；Flash / Plus / 豆包各自支持声音复刻与独立收藏，复刻音色不能跨模型混用。
+同一份技能可安装到 Claude Code、Codex 与 Pi。所有文本合成跟随工作台默认模型，支持百炼 Qwen-Audio-4 / Flash / Plus / Next、Eleven v4 / Turbo 与火山引擎豆包 Doubao-Seed-TTS-3.0。Qwen-Audio-4（33 个系统音色）、Flash（68 个系统音色）与 Plus（4 个旗舰系统音色）都接受任意自然语言指令，文案里可以直接嵌入情感与拟声标签；Qwen-Audio-4 还支持指定方言、目标时长与重音。Qwen-Audio-4 / Flash / Plus / 豆包各自支持声音复刻与独立收藏，音色与复刻音色不能跨模型混用。
 
 ## 解决什么问题
 
@@ -18,20 +18,20 @@
 
 | 能力 | 说明 |
 |------|------|
-| **音色清单** | Flash 内置 68 个系统音色（多语种与方言 / 精品中文 / 精品英文 / 其他）；Plus 仅 4 个多语种与方言旗舰系统音色。按当前模型、性别、场景筛选。 |
+| **音色清单** | Qwen-Audio-4 内置 33 个系统音色（ID 以 `_v4` 结尾，与 3.1 系列音色互不通用）；Flash 内置 68 个系统音色（多语种与方言 / 精品中文 / 精品英文 / 其他）；Plus 仅 4 个多语种与方言旗舰系统音色。按当前模型、性别、场景筛选。 |
 | **自然语言指令** | `--instruct "沉稳的中年女声，语速偏慢"` 原样传给模型，不需要固定句式；也可用 `--emotion` 快捷指定情感。 |
-| **文本内标签** | 在文案里写 `[excited]`、`[serious]` 切换情绪，写 `[laughing]`、`[sighing]` 插入拟声。 |
-| **方言与多语种** | 4 个音色支持上海话、广东话、东北话、重庆话等 8 种方言和 8 种外语，用指令切换。 |
-| **先试听再生成** | `preview` 合成一句并播放；`gen` 生成正式 `wav`，统一规范化为 24kHz 单声道并打印时长。 |
-| **脚本批量配音** | `script` 按脚本逐段生成，每段可切换音色和指令，输出分段 `wav`、拼接好的 `all.wav`、`subtitles.srt` 和 `manifest.json`，可直接拖进剪辑工具。 |
-| **配音工作台** | `ui` 在浏览器打开一个本地页面，顶栏四栏：**开始**介绍插件能做什么、检查运行环境，并引导创建 API Key（助手在默认浏览器打开百炼控制台的创建页、交给你操作，你复制后它读剪贴板、校验并保存，key 不出现在对话里）；**选音色**左侧清单列出 Flash 68 个系统音色或 Plus 4 个旗舰系统音色，以及本模型可用的复刻音色，右侧试听台用同一句话逐个现场合成，清单上记下每个音色这条的时长，满意的收藏、设为默认，复刻音色也能在这里删除；**选中朗读**（仅 macOS）一键安装朗读入口，选好鼠标和按键后确认即可自动改 OpenLogi 配置（先整份备份、只改这一个键），键盘快捷键一键配置（本机编译并启动后台小助手「百炼朗读助手」，向系统注册 ⌃⌥⌘S 等全局快捷键，Orca、终端里也有效；首次需开辅助功能权限，可一键移除），并能现场试读、查看朗读日志；**声音复刻**是「录音 → 质检 → 试听 → 完成」四步向导，开录后整屏只留念稿、大号计时和电平表，录完先给结论再逐项列出时长、音量、破音和波形。第一次使用时总是先落在「开始」。服务只监听 `127.0.0.1` 并校验一次性 token，页面不引用任何外部资源。 |
+| **文本内标签** | 在文案里写 `[excited]`、`[serious]` 切换情绪，写 `[laughing]`、`[sighing]` 插入拟声。Qwen-Audio-4 还可在正文里写 `<strong>词语</strong>` 标注重音，字幕里自动去掉（其它模型使用会在合成前报错）。 |
+| **方言与多语种** | Qwen-Audio-4 的所有系统音色和复刻音色都支持 24 种方言、7 种口音和其它语种，用 `--lang` / `@lang` 指定（其它模型使用会在合成前报错）；Flash / Plus 则有 4 个音色支持上海话、广东话、东北话、重庆话等 8 种方言和 8 种外语，用指令切换。 |
+| **先试听再生成** | `preview` 合成一句并播放；`gen` 生成正式 `wav`，统一规范化为 24kHz 单声道并打印时长。Qwen-Audio-4 还支持 `--duration` 指定目标时长（大于 0、不超过 60 秒；仅命令行与脚本可用，工作台没有，其它模型使用会在合成前报错）。 |
+| **脚本批量配音** | `script` 按脚本逐段生成，每段可切换音色、指令和语速，Qwen-Audio-4 另可用 `@lang` 切方言/语种、`@duration` 控制紧接着下一段的目标时长（大于 0、不超过 60 秒）、正文写 `<strong>词语</strong>` 标重音（字幕里自动去掉）。输出分段 `wav`、拼接好的 `all.wav`、`subtitles.srt` 和 `manifest.json`，可直接拖进剪辑工具。 |
+| **配音工作台** | `ui` 在浏览器打开一个本地页面，顶栏四栏：**开始**介绍插件能做什么、检查运行环境，并引导创建 API Key（助手在默认浏览器打开百炼控制台的创建页、交给你操作，你复制后它读剪贴板、校验并保存，key 不出现在对话里）；**选音色**左侧清单列出 Qwen-Audio-4 33 个、Flash 68 个或 Plus 4 个系统音色，以及本模型可用的复刻音色，右侧试听台用同一句话逐个现场合成（Qwen-Audio-4 多一个「方言与语种」下拉框，仅该模型显示；目标时长只在命令行和脚本里有，工作台没有），清单上记下每个音色这条的时长，满意的收藏、设为默认，复刻音色也能在这里删除；**选中朗读**（仅 macOS）一键安装朗读入口，选好鼠标和按键后确认即可自动改 OpenLogi 配置（先整份备份、只改这一个键），键盘快捷键一键配置（本机编译并启动后台小助手「百炼朗读助手」，向系统注册 ⌃⌥⌘S 等全局快捷键，Orca、终端里也有效；首次需开辅助功能权限，可一键移除），并能现场试读、查看朗读日志；**声音复刻**是「录音 → 质检 → 试听 → 完成」四步向导，开录后整屏只留念稿、大号计时和电平表，录完先给结论再逐项列出时长、音量、破音和波形。第一次使用时总是先落在「开始」。服务只监听 `127.0.0.1` 并校验一次性 token，页面不引用任何外部资源。 |
 | **Eleven v4 / Turbo** | 工作台支持 `eleven_v4` 与 `eleven_v4_turbo`，共用 Key 和收藏；Turbo 使用官方 TTD WebSocket 接收音频，仍收齐整段后播放，不恢复文本分段。独立保存 ElevenLabs API Key、读取账号音色和管理本地收藏；第 1 个收藏供中键朗读使用。首次从账号音色导入可用的 Siqi Liu、Adrian、Roger，百炼收藏不变。密钥由用户在密码输入框保存，权限 600，不经过对话；也支持 `ELEVENLABS_API_KEY`。先校验 Key 并保存模型设置，再由用户点击试听（消耗 ElevenLabs 额度）。 |
 | **Doubao-Seed-TTS-3.0** | 工作台支持火山引擎豆包 `doubao-seed-tts-3.0`：独立保存豆包语音 API Key（权限 600，不经过对话，也支持 `DOUBAO_SPEECH_API_KEY`），内置 69 个预置音色的官方快照，独立本地收藏，第 1 个收藏供中键朗读使用。支持表达指令、语速、音高、音量和文本内英文方括号标签。按字符后付费，1 个汉字计 2 个字符，新账号有免费额度。 |
-| **朗读字数** | 顶部选择模型后可配置独立的朗读字数上限，初始均为 1500 字；保存后用于中键、快捷键与试读。Flash / Plus 各可设 1～20000，Next 1～2800，Eleven v4 / Turbo 各 1～2000，豆包 1～10000。CLI 的 `say --max N` 可覆盖本地值；输出时长限制不变，UI 音色试听仍最多 200 字。 |
-| **模型切换** | 工作台顶部展开「默认模型」，可保存 Flash / Plus / Next / Eleven v4 / Eleven v4 Turbo / Doubao-Seed-TTS-3.0 切换，同时用于 UI 试听及 `gen` / `script` / `preview` / `say`。Next 沿用 API Key，需配置北京业务空间 ID 与文字声音描述；不使用 Flash / Plus 收藏音色。配置保存在 `~/.config/bailian-tts/settings.json`，`SFM_WORKSPACE_ID` 环境变量优先。普通场景音频最长 120 秒，长文可能无法完整朗读，建议先试短句。各模型有独立配置面板与专属界面：Flash / Plus 管理对应音色与复刻；Next 仅显示声音描述试听；Eleven 仅显示 ElevenLabs Key 与音色，不受百炼 Key 限制。Next / Eleven 的复刻栏只显示本模型说明与切换入口，不显示 Flash 录音界面。 |
+| **朗读字数** | 顶部选择模型后可配置独立的朗读字数上限，初始均为 1500 字；保存后用于中键、快捷键与试读。Qwen-Audio-4 / Flash / Plus 各可设 1～20000，Next 1～2800，Eleven v4 / Turbo 各 1～2000，豆包 1～10000。CLI 的 `say --max N` 可覆盖本地值；输出时长限制不变，UI 音色试听仍最多 200 字。 |
+| **模型切换** | 工作台顶部展开「默认模型」，下拉框第一项新增「`qwen-audio-4-tts · 方言、重音与时长控制`」，其后依次为 Flash / Plus / Next / Eleven v4 / Eleven v4 Turbo / Doubao-Seed-TTS-3.0；原有模型不变，不自动切换用户的默认模型。保存后同时用于 UI 试听及 `gen` / `script` / `preview` / `say`。Qwen-Audio-4 沿用北京地域百炼 API Key；Next 同样沿用 API Key，另需配置北京业务空间 ID 与文字声音描述，不使用其它百炼模型的收藏音色。配置保存在 `~/.config/bailian-tts/settings.json`，`SFM_WORKSPACE_ID` 环境变量优先。Next 普通场景音频最长 120 秒，长文可能无法完整朗读，建议先试短句。各模型有独立配置面板与专属界面：Qwen-Audio-4 / Flash / Plus 管理各自音色与复刻；Next 仅显示声音描述试听；Eleven 和豆包各自显示自己的 Key 与音色，不受百炼 Key 限制。Next / Eleven 的复刻栏只显示本模型说明与切换入口，不显示百炼录音界面。 |
 | **选中即朗读** | `say`（仅 macOS）：在任意 App 里选中文字，按一下鼠标按键或快捷键就用收藏的默认音色读出来。自动去掉代码块和 Markdown 符号，按当前模型的字数配置截断（初始 1500 字）；整段一次合成，完成后播放；再按一次立即停止。`say --install` 生成 `~/.local/bin/bailian-say` 入口，并打印 OpenLogi 鼠标按键和键盘快捷键的配置方法。 |
-| **声音复刻** | `clone` 直接接收本地录音（m4a/mp3/wav 等），自动转码、检查时长、上传百炼临时存储并完成复刻，无需自备 OSS；Flash / Plus 的 `target_model` 与合成模型强绑定，切换模型需重新复刻；`voices --mine` 查询、`delete` 删除。 |
-| **收藏音色** | `fav add` 收藏常用音色，`voices` 中标 ★；未指定音色时默认用收藏的第 1 个，Flash 收藏存在本机 `~/.config/bailian-tts/favorites.txt`，Plus 独立存在 `~/.config/bailian-tts/plus-favorites.txt`，重装插件不丢。Plus 文件不存在时只读继承 Flash 收藏中的旗舰系统音色；保存后独立，空文件不再继承。 |
+| **声音复刻** | `clone` 直接接收本地录音（m4a/mp3/wav 等），自动转码、检查时长、上传百炼临时存储并完成复刻，无需自备 OSS；Qwen-Audio-4 / Flash / Plus 的 `target_model` 与合成模型强绑定，复刻音色互不通用，切换模型需重新复刻；`voices --mine` 查询、`delete` 删除。 |
+| **收藏音色** | `fav add` 收藏常用音色，`voices` 中标 ★；未指定音色时默认用收藏的第 1 个（收藏为空时 Qwen-Audio-4 默认用 `longanhuan_v4`，Flash / Plus 用 `longanhuan_v3.1`）。Qwen-Audio-4 收藏独立存在 `~/.config/bailian-tts/v4-favorites.txt`（不继承其它模型），Flash 存在 `~/.config/bailian-tts/favorites.txt`，Plus 独立存在 `~/.config/bailian-tts/plus-favorites.txt`，重装插件不丢。Plus 文件不存在时只读继承 Flash 收藏中的旗舰系统音色；保存后独立，空文件不再继承。 |
 | **提前拦截错配** | 音色不属于本模型（其它模型的系统音色、为其它模型创建的复刻音色）时直接提示，不让服务端只回一个 `411`。 |
 
 ## 安装
@@ -96,20 +96,34 @@ Flash 脚本格式示例（每行一段，`@voice` / `@instruct` / `@rate` 切�
 [serious]不过有一点要提醒大家。
 ```
 
-各模型能用的手段不同：Flash / Plus 和豆包支持指令、标签和语速，标签各有自己的清单；Eleven v4 只用标签和标点；Next 只用工作台的声音描述和语速。完整对照见 `SKILL.md` 的「控制语气：各模型能用什么」。
+`qwen-audio-4-tts` 脚本示例（`@lang` 设置之后各段的方言或语种，留空回到默认；`@duration` 只管紧接着的那一段；`<strong>` 标注重音并在字幕里自动去掉）：
 
-底层脚本是 `skills/bailian-tts/scripts/tts.py`，会从自身相邻的 `references/voices.json` 读取音色数据，不依赖固定安装路径。
+```text
+@voice longanhuan_v4
+@instruct 亲切自然的女声，语速适中
+@duration 4
+新版本的启动时间，<strong>缩短了一半</strong>。
+@lang zh-sc
+[excited]走嘛，今天去吃火锅！
+@lang
+回到普通话，继续往下讲。
+```
+
+各模型能用的手段不同：Qwen-Audio-4 / Flash / Plus 和豆包支持指令、标签和语速，标签各有自己的清单，其中只有 Qwen-Audio-4 支持 `--lang` / `@lang`、`--duration` / `@duration` 和 `<strong>` 重音（其它模型用了会在合成前报错）；Eleven v4 只用标签和标点；Next 只用工作台的声音描述和语速。完整对照见 `SKILL.md` 的「控制语气：各模型能用什么」。
+
+底层脚本是 `skills/bailian-tts/scripts/tts.py`，会从自身相邻的 `references/voices.json` 与 `references/voices-v4.json` 读取音色数据，不依赖固定安装路径。
 
 ## 模型支持边界
 
 豆包的声音复刻沿用豆包语音 API Key，录音需 10～60 秒。后付费音色自己起名即可创建，提交和官方试听不收音色费，第一次合成时收取 138 元音色槽位费并锁定音色；预付费音色先在控制台购买槽位，再用音色 ID 上传训练。未激活的后付费音色在合成前会被拦下：工作台弹出确认框，命令行需要加 `--activate`。费用以官方账单为准。
 
-Flash / Plus 的复刻音色与模型强绑定：ID 分别以 `qwen-audio-3.1-tts-flash-` / `qwen-audio-3.1-tts-plus-` 开头，不能混用。Plus 仅支持龙安欢 `longanhuan_v3.1`、龙安灵心 `longanlingxin_v3.1`、龙安风悦 `longanfengyue_v3.1`、许南川 `xunanchuan_v3.1` 这 4 个旗舰系统音色，以及为 Plus 创建的复刻音色；其余系统音色仅 Flash 支持。
+Qwen-Audio-4 的系统音色以 `_v4` 结尾，Flash / Plus 的以 `_v3.1` 结尾，两代不能混用。复刻音色与模型强绑定：ID 分别以 `qwen-audio-4-tts-` / `qwen-audio-3.1-tts-flash-` / `qwen-audio-3.1-tts-plus-` 开头，互不通用，切换模型需重新复刻。Qwen-Audio-4 支持 33 个系统音色，默认音色 `longanhuan_v4`；Plus 仅支持龙安欢 `longanhuan_v3.1`、龙安灵心 `longanlingxin_v3.1`、龙安风悦 `longanfengyue_v3.1`、许南川 `xunanchuan_v3.1` 这 4 个旗舰系统音色，以及为 Plus 创建的复刻音色；其余 `_v3.1` 系统音色仅 Flash 支持。
 
-Plus 沿用北京地域百炼 API Key，支持抗噪能力更强的独立声音复刻。合成按输入文本字符计费，1.4 元/万字符，不按时长计费，以官方账单为准。Flash / Plus 的 `gen` / `preview` / `script` 单段上限均为 20000 字符，不自动截断；选中朗读初始上限仍为 1500 字。`voices` / `fav` / `clone` 可用 `--model qwen-audio-3.1-tts-plus` 显式指定管理目标，不改变默认合成模型；默认 Next / Eleven / 豆包且未指定 `--model` 时，CLI 音色管理直接报错，不会静默操作 Flash。UI 也不加载或下发 Flash 音色与收藏。状态与关闭汇总仅展示当前模型配置；Eleven 的首次引导按 ElevenLabs Key 状态判断。
+Qwen-Audio-4 与 Plus 均沿用北京地域百炼 API Key，按输入文本字符计费，价格为 1.4 元/万字符（Qwen-Audio-4 按 1 个汉字计 2 个字符），不按时长计费，以官方账单为准；Plus 支持抗噪能力更强的独立声音复刻。Qwen-Audio-4 / Flash / Plus 的 `gen` / `preview` / `script` 单段上限均为 20000 字符，不自动截断；选中朗读初始上限仍为 1500 字，可设 1～20000。`voices` / `fav` / `clone` 可用 `--model` 显式指定 `qwen-audio-4-tts` / `qwen-audio-3.1-tts-flash` / `qwen-audio-3.1-tts-plus` 管理目标，不改变默认合成模型；默认 Next / Eleven / 豆包且未指定 `--model` 时，CLI 音色管理直接报错，不会静默操作 Flash。UI 也不加载或下发其它模型的音色与收藏。状态与关闭汇总仅展示当前模型配置；Eleven 的首次引导按 ElevenLabs Key 状态判断。
 
 不在范围内：
 
+- `qwen-audio-4-tts` 的音色与韵律分离（`speaker_timbre` / `speaker_prosody` / `speech_mode`）；
 - `qwen-audio-3.1-tts-next` 的多人对话、参考录音、配乐与音效编排——当前只支持文字描述声音配音；
 - 声音设计（按文字描述生成音色）——官方目前只对 `qwen-audio-3.0-tts-*` 开放；
 - 百炼上的其它语音合成模型。
@@ -142,8 +156,9 @@ plugins/bailian-tts/
     ├── assets/studio.html          # 配音工作台页面：开始 / 选音色 / 声音复刻 / 选中朗读（由 ui 在本机提供）
     └── references/
         ├── voices.md               # 音色分组、复刻与排错说明
-        ├── expression-bailian.md   # Flash / Plus 的指令、标签清单与写法
+        ├── expression-bailian.md   # Qwen-Audio-4 / Flash / Plus 的指令、标签清单与写法
         ├── expression-doubao.md    # 豆包的指令、82 个标签与写法
         ├── expression-eleven.md    # Eleven v4 的音频标签与标点写法
-        └── voices.json             # Flash / Plus 音色清单
+        ├── voices.json             # Flash / Plus 音色清单
+        └── voices-v4.json          # Qwen-Audio-4 音色及语种、方言、口音清单
 ```

@@ -25,7 +25,7 @@
   <a href="plugins/bailian-tts/"><img src="plugins/bailian-tts/assets/banner.svg" alt="bailian-tts" width="100%"></a>
 </p>
 
-用阿里百炼 `qwen-audio-3.1-tts-flash` 把文案合成自然语音：自然语言指令和文本内 `[excited]`、`[laughing]` 等标签控制语气，支持方言与多语种音色；能先试听再生成，按脚本批量输出分段 `wav`、拼接音轨和 SRT 字幕，也能复刻自己的声音。**→ [详细说明](plugins/bailian-tts/README.md)**
+用阿里百炼 `qwen-audio-4-tts` 与 `qwen-audio-3.1-tts-flash` / `plus` 等模型把文案合成自然语音：自然语言指令和文本内 `[excited]`、`[laughing]` 等标签控制语气，`qwen-audio-4-tts` 还支持方言、目标时长与重音控制；能先试听再生成，按脚本批量输出分段 `wav`、拼接音轨和 SRT 字幕，也能复刻自己的声音。**→ [详细说明](plugins/bailian-tts/README.md)**
 
 ### [explainer-video](plugins/explainer-video/) — 中文讲解视频
 
