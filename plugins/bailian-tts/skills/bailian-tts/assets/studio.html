@@ -523,7 +523,7 @@
     <details>
       <summary id="modelSummary">全局配音默认模型</summary>
       <form id="modelForm">
-        <label>模型<select id="modelSelect"><option value="qwen-audio-3.1-tts-flash">qwen-audio-3.1-tts-flash · 收藏音色</option><option value="qwen-audio-3.1-tts-plus">qwen-audio-3.1-tts-plus · 高清音色与复刻</option><option value="qwen-audio-3.1-tts-next">qwen-audio-3.1-tts-next · 文字描述声音</option><option value="eleven_v4">eleven_v4 · Eleven v4 固定音色</option><option value="eleven_v4_turbo">eleven_v4_turbo · Eleven v4 Turbo 低延迟</option><option value="doubao-seed-tts-3.0">doubao-seed-tts-3.0 · 豆包固定音色与指令</option></select></label>
+        <label>模型<select id="modelSelect"><option value="qwen-audio-4-tts">qwen-audio-4-tts · 方言、重音与时长控制</option><option value="qwen-audio-3.1-tts-flash">qwen-audio-3.1-tts-flash · 收藏音色</option><option value="qwen-audio-3.1-tts-plus">qwen-audio-3.1-tts-plus · 高清音色与复刻</option><option value="qwen-audio-3.1-tts-next">qwen-audio-3.1-tts-next · 文字描述声音</option><option value="eleven_v4">eleven_v4 · Eleven v4 固定音色</option><option value="eleven_v4_turbo">eleven_v4_turbo · Eleven v4 Turbo 低延迟</option><option value="doubao-seed-tts-3.0">doubao-seed-tts-3.0 · 豆包固定音色与指令</option></select></label>
         <label>当前模型的朗读字数上限<input type="number" id="readMax" min="1" step="1" required aria-describedby="readMaxHint"></label>
         <p class="note" id="readMaxHint"></p>
         <p class="note">每个模型独立保存，初始为 1500 字。只影响中键、快捷键和「选中朗读」试读，UI 音色试听仍最多 200 字。超出时优先往前退到句末，仍整段生成后播放。</p>
@@ -533,10 +533,13 @@
         <div id="plusFields" hidden>
           <p class="note">北京地域，沿用当前百炼 API Key。qwen-audio-3.1-tts-plus 官方提供 4 个多语种与方言旗舰系统音色（龙安欢、龙安灵心、龙安风悦、许南川），并支持抗噪能力更强的独立声音复刻；收藏保存在 ~/.config/bailian-tts/plus-favorites.txt，复刻音色与模型强绑定，不与 qwen-audio-3.1-tts-flash 混用。</p>
         </div>
+        <div id="v4Fields" hidden>
+          <p class="note">北京地域，沿用当前百炼 API Key。qwen-audio-4-tts 提供 33 个系统音色与独立声音复刻，所有音色都能说各地方言和口音；按 1.4 元/万字符计费，1 个汉字计 2 个字符，以官方账单为准。收藏保存在 ~/.config/bailian-tts/v4-favorites.txt，3.1 系列的音色和复刻音色不能在这里使用。</p>
+        </div>
         <div id="nextFields" hidden>
           <label>业务空间 ID<input type="text" id="workspaceId" autocomplete="off" placeholder="例如：llm-xxxxxxxx"></label>
           <label>Next 声音描述<input type="text" id="nextDescription" maxlength="100" placeholder="例如：沉稳知性的女声，语速适中"></label>
-          <p class="note">北京地域，沿用当前 API Key。Next 不使用 Flash / Plus 的收藏或复刻音色；声音由描述生成，不保证每次音色一致。普通场景最长 120 秒，长文可能无法完整读完。环境变量 SFM_WORKSPACE_ID 优先于这里的设置。</p>
+          <p class="note">北京地域，沿用当前 API Key。Next 不使用其他百炼模型的收藏或复刻音色；声音由描述生成，不保证每次音色一致。普通场景最长 120 秒，长文可能无法完整读完。环境变量 SFM_WORKSPACE_ID 优先于这里的设置。</p>
         </div>
         <div id="elevenFields" hidden>
           <p class="note">ElevenLabs 使用独立 API Key，不是百炼 Key。请在 ElevenLabs 创建具有 Voices 读取、Text to Speech 生成功能所需权限的 Key；保存时只读取音色列表，不提交合成。</p>
@@ -606,7 +609,7 @@
     <section class="home-sec" aria-labelledby="hFeatTitle">
       <h2 id="hFeatTitle">能做什么</h2>
       <ul class="rows">
-        <li><div><b>选音色</b><p>Flash 68 个系统音色或 Plus 4 个旗舰音色与你为该模型复刻的音色在同一张清单里，用同一句话逐个试听、横向比较，满意的收藏或设为默认。</p></div>
+        <li><div><b>选音色</b><p>当前模型的系统音色（Qwen-Audio-4 有 33 个，Flash 有 68 个，Plus 有 4 个）和你为它复刻的音色在同一张清单里，用同一句话逐个试听、横向比较，满意的收藏或设为默认。</p></div>
           <a class="btn compact" href="#voices">去选音色</a></li>
         <li><div><b>声音复刻</b><p>在浏览器里录 10～20 秒，录完当场质检音量与破音，提交后对比原声和复刻效果。</p></div>
           <a class="btn compact" href="#clone">去复刻</a></li>
@@ -625,18 +628,18 @@
         <tbody>
           <tr><th scope="row">“检查一下能不能用”</th><td><code>run.py --check</code> → <code>status</code>，只做本地检查。</td></tr>
           <tr><th scope="row">“第一次用，帮我配置”</th><td>经你确认后初始化环境，再用 <code>ui</code>、<code>key</code> 引导配置；Key 不发到对话里。</td></tr>
-          <tr><th scope="row">“给我找几个女声音色”</th><td>百炼 Flash / Plus 用 <code>voices --gender 女</code>；ElevenLabs、豆包在工作台筛选女声；Next 用声音描述。</td></tr>
+          <tr><th scope="row">“给我找几个女声音色”</th><td>百炼 Qwen-Audio-4 / Flash / Plus 用 <code>voices --gender 女</code>；ElevenLabs、豆包在工作台筛选女声；Next 用声音描述。</td></tr>
           <tr><th scope="row">“我想自己试听挑声音”</th><td><a href="#voices"><code>ui --page voices</code> · 去选音色</a>，现场试听会消耗额度。</td></tr>
           <tr><th scope="row">“用这个声音试读一句”</th><td><code>preview</code>，合成一句并播放，适合比较音色和效果。</td></tr>
           <tr><th scope="row">“把这段文案生成音频”</th><td><code>gen</code>，生成单段 WAV 音频文件。</td></tr>
           <tr><th scope="row">“给这份多段脚本配音并生成字幕”</th><td><code>script</code>，生成分段音频、完整音轨和 SRT 字幕。</td></tr>
-          <tr><th scope="row">“以后默认用这个声音”</th><td>Flash / Plus 用 <code>fav</code>；ElevenLabs、豆包在<a href="#voices">选音色</a>里设为默认；Next 在顶部模型设置中保存声音描述。</td></tr>
+          <tr><th scope="row">“以后默认用这个声音”</th><td>Qwen-Audio-4 / Flash / Plus 用 <code>fav</code>；ElevenLabs、豆包在<a href="#voices">选音色</a>里设为默认；Next 在顶部模型设置中保存声音描述。</td></tr>
           <tr><th scope="row">“选中文字按热键就朗读”</th><td><a href="#say"><code>ui --page say</code> · 去配置</a>；之后热键调用 <code>say</code>，不需要 AI 或工作台常驻。仅 macOS。</td></tr>
           <tr><th scope="row">“用我的录音复刻声音”</th><td><a href="#clone"><code>ui --page clone</code> · 去复刻</a>，有现成录音文件时用 <code>clone</code>。复刻他人声音须先取得授权。</td></tr>
           <tr><th scope="row">“删除这个复刻音色”</th><td>经你确认后调用 <code>delete</code>，删除云端音色，不可恢复；取消收藏不等于删除。</td></tr>
         </tbody>
       </table>
-      <p class="hint" id="hUsageModel"><code>preview</code>、<code>gen</code>、<code>script</code>、<code>say</code> 跟随顶部保存的默认模型。每个模型有独立配置面板与专属界面：Flash / Plus 使用对应模型的音色、收藏与声音复刻，Next 只按文字描述生成声音，Eleven 和豆包各自使用自己的 Key 与音色库；试听和生成会消耗对应服务的额度。命令统一通过 <code>python3 "$skill_dir/scripts/run.py" &lt;子命令&gt;</code> 执行，<code>$skill_dir</code> 是技能目录。</p>
+      <p class="hint" id="hUsageModel"><code>preview</code>、<code>gen</code>、<code>script</code>、<code>say</code> 跟随顶部保存的默认模型。每个模型有独立配置面板与专属界面：Qwen-Audio-4 / Flash / Plus 使用对应模型的音色、收藏与声音复刻，Next 只按文字描述生成声音，Eleven 和豆包各自使用自己的 Key 与音色库；试听和生成会消耗对应服务的额度。命令统一通过 <code>python3 "$skill_dir/scripts/run.py" &lt;子命令&gt;</code> 执行，<code>$skill_dir</code> 是技能目录。</p>
     </section>
 
     <section class="home-sec" aria-labelledby="hEnvTitle">
@@ -723,12 +726,14 @@
       </section>
 
       <aside class="desk" aria-label="试听台">
-        <div class="card-head"><b>试听台</b><span>按次计费 · 同一句只合成一次</span></div>
+        <div class="card-head"><b>试听台</b><span>按次计费 · 内容和设置相同只合成一次</span></div>
         <div class="block">
           <label class="field script"><span>要试的那句话<em class="count" id="vTextCount"></em></span>
             <textarea id="vText" maxlength="200" rows="1"></textarea></label>
           <label class="field" id="vInstrField"><span>指令（可不填）<em class="count" id="vInstrCount">0 / 100</em></span>
             <input type="text" id="vInstr" placeholder="例如：沉稳的中年女声，语速偏慢" autocomplete="off"></label>
+          <label class="field" id="vLangField" hidden><span>方言与语种（可不选）</span>
+            <select id="vLang"><option value="">跟随文字，不指定</option></select></label>
           <p class="hint tight" id="vHint">可写 [laughing]、[serious] 等标签；方言写进指令（仅多语种与方言组）。</p>
         </div>
         <div class="block">
@@ -1035,7 +1040,10 @@ const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(
 const S = { key: { configured: false }, favorites: [], page: null, closed: false, platform: "" };
 const PAGES = ["home", "voices", "clone", "say"];
 const isEleven = model => ["eleven_v4", "eleven_v4_turbo"].includes(model);
-const isBailianVoice = model => ["qwen-audio-3.1-tts-flash", "qwen-audio-3.1-tts-plus"].includes(model);
+const isV4 = model => model === "qwen-audio-4-tts";
+// 走百炼音色目录、收藏与复刻的模型及其简称
+const BAILIAN_NAMES = { "qwen-audio-4-tts": "Qwen-Audio-4", "qwen-audio-3.1-tts-flash": "Flash", "qwen-audio-3.1-tts-plus": "Plus" };
+const isBailianVoice = model => model in BAILIAN_NAMES;
 const isDoubao = model => model === "doubao-seed-tts-3.0";
 // 使用独立 Key 与音色库、不走百炼音色目录的模型
 const isExternal = model => isEleven(model) || isDoubao(model);
@@ -1150,7 +1158,7 @@ const Home = (() => {
       : doubao ? "Doubao-Seed-TTS-3.0 使用火山引擎豆包语音的独立 Key 与音色，请在顶部模型设置中保存 Key，再到「选音色」试听和收藏。"
       : S.settings.model.endsWith("-next") ? "Next 按顶部保存的声音描述生成配音，请在模型设置中配置业务空间 ID 与声音描述，不使用录音复刻。"
       : k.configured ? "API Key 已就绪。挑一个音色，或者复刻你自己的声音；之后回到对话里，把文案交给助手配音。"
-      : "Flash / Plus 使用北京地域百炼 API Key。第一次用，先花两分钟在百炼控制台创建一个 API Key。";
+      : "Qwen-Audio-4 / Flash / Plus 使用北京地域百炼 API Key。第一次用，先花两分钟在百炼控制台创建一个 API Key。";
     renderEnv();
   }
   // 停在「开始」时轮询:助手在对话里执行 key --clipboard 保存或更换 key 后,这里自动更新
@@ -1515,10 +1523,11 @@ const Doubao = (() => {
 // ================= 选音色:同一句话逐个试听,收藏或设为默认 =================
 const Voices = (() => {
   // 分组顺序与 catalog 的 scene 一致;「我的复刻」「已收藏」是页面补的两组
-  const GROUPS = ["精品中文", "多语种与方言", "精品英文", "其他系统"];
-  let modelPrefix = "qwen-audio-3.1-tts-flash-";
+  const GROUPS = ["精品中文", "多语种与方言", "精品英文", "其他系统",
+    "社交陪伴", "有声书与旁白", "客服与助手", "体育解说", "英文", "童声"];  // 后一行是 Qwen-Audio-4 的分组
+  let modelPrefix = "qwen-audio-3.1-tts-flash-", textStore = "pick-text";
   let voices = [], selected = null, group = "全部", mineState = "idle", mineStale = false;
-  const takes = new Map();  // `${voice}\n${text}\n${instr}` → {audio, duration}
+  const takes = new Map();  // `${voice}\n${text}\n${instr}\n${lang}` → {audio, duration}
 
   // ---- 数据 ----
   function cloneEntry(v) {
@@ -1554,7 +1563,7 @@ const Voices = (() => {
     $("vTabs").innerHTML = tabs.map(([s, c]) =>
       `<button class="tab" aria-pressed="${s === group}" data-group="${esc(s)}">${esc(s)}<b>${c}</b></button>`).join("");
   }
-  function takeKey(voice) { return `${voice}\n${$("vText").value.trim()}\n${$("vInstr").value.trim()}`; }
+  function takeKey(voice) { return `${voice}\n${$("vText").value.trim()}\n${$("vInstr").value.trim()}\n${$("vLang").value}`; }
   function fmtSec(s) { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; }
   function rowHtml(v) {
     const ord = S.favorites.indexOf(v.voice), t = takes.get(takeKey(v.voice));
@@ -1697,7 +1706,7 @@ const Voices = (() => {
     let t = takes.get(key);
     if (!t) {
       inflight = true; $("vListen").disabled = true; busy($("vSayMsg"), S.settings.model.endsWith("-next") ? "Next 正在生成完整音频，可能需要数分钟…" : "正在合成，通常 1～2 秒…");
-      const r = await post("/say", { voice, text, instruct: instr, model: S.settings.model }).catch(offline);
+      const r = await post("/say", { voice, text, instruct: instr, lang: $("vLang").value, model: S.settings.model }).catch(offline);
       inflight = false;
       const cur = byId(selected);
       $("vListen").disabled = !!(cur.status && cur.status !== "OK");
@@ -1711,7 +1720,7 @@ const Voices = (() => {
     } else {
       msg($("vSayMsg"), "这一句已经合成过，直接重放，不再计费。", "ok");
     }
-    if (selected !== voice) return;  // 合成期间换了音色,不抢播
+    if (takeKey(selected) !== key) return;  // 合成期间换了音色、句子、指令或语种,不抢播;结果已缓存,换回来可直接重放
     audio.src = t.audio; playingVoice = voice;
     audio.play().catch(() => {});
   }
@@ -1766,9 +1775,25 @@ const Voices = (() => {
   let refreshT = 0;
   function refreshTakes() { clearTimeout(refreshT); refreshT = setTimeout(renderList, 150); }
   ["input", "change"].forEach((ev) => {
-    $("vText").addEventListener(ev, () => { syncCounts(); store.set("pick-text", $("vText").value); showTake(); refreshTakes(); });
+    $("vText").addEventListener(ev, () => { syncCounts(); store.set(textStore, $("vText").value); showTake(); refreshTakes(); });
     $("vInstr").addEventListener(ev, () => { syncCounts(); store.set("pick-instr", $("vInstr").value); showTake(); refreshTakes(); });
   });
+
+  $("vLang").addEventListener("change", () => { store.set("pick-lang", $("vLang").value); showTake(); refreshTakes(); });
+  // 语种下拉框按官方分组列出;只有 Qwen-Audio-4 有
+  function initLanguages(languages) {
+    $("vLangField").hidden = !languages.length;
+    for (const name of ["方言", "口音", "常规语种", "其他语言"]) {
+      const items = languages.filter((x) => x.group === name);
+      if (!items.length) continue;
+      const g = document.createElement("optgroup");
+      g.label = name;
+      items.forEach((x) => g.append(new Option(`${x.name} · ${x.code}`, x.code)));
+      $("vLang").append(g);
+    }
+    const saved = store.get("pick-lang", "");
+    if (languages.some((x) => x.code === saved)) $("vLang").value = saved;
+  }
 
   return {
     loadMine,
@@ -1776,8 +1801,10 @@ const Voices = (() => {
     init(d) {
       modelPrefix = `${d.model}-`;
       voices = [...d.catalog].sort((a, b) => GROUPS.indexOf(a.scene) - GROUPS.indexOf(b.scene));
-      $("vText").value = store.get("pick-text", d.sample);
+      if (isV4(d.model)) textStore = "pick-text-v4";  // 重音标记只有它认,句子单独保存,不带到其他模型
+      $("vText").value = store.get(textStore, d.sample);
       $("vInstr").value = store.get("pick-instr", "");
+      initLanguages(d.languages);
       syncCounts();
       renderList();
       const next = d.settings.model.endsWith("-next");
@@ -1789,6 +1816,8 @@ const Voices = (() => {
         $("vInstr").value = "";
         $("vHint").textContent = "Next 按文字描述生成声音；可在顶部模型设置中修改声音描述。请直接输入要朗读的文字。";
         syncCounts();
+      } else if (isV4(d.model)) {
+        $("vHint").textContent = "可写 [laughing]、[serious] 等标签；要重读的词写成 <strong>词语</strong>。方言在上面选，不用写进指令。";
       } else if (d.model === "qwen-audio-3.1-tts-plus") {
         $("vHint").textContent = "可写 [laughing]、[serious] 等标签；4 个旗舰系统音色与本模型复刻音色均支持自然语言与方言指令。";
       }
@@ -2180,7 +2209,7 @@ const Clone = (() => {
     init(d) {
       const eleven = isEleven(d.model);
       $("cPassageMeta").textContent = isDoubao(d.model) ? "豆包复刻 · 需要 10～60 秒 · 先停一秒再开口"
-        : `${d.model === "qwen-audio-3.1-tts-plus" ? "Plus" : "Flash"} 复刻 · 建议 10～20 秒 · 先停一秒再开口`;
+        : `${BAILIAN_NAMES[d.model] || "Flash"} 复刻 · 建议 10～20 秒 · 先停一秒再开口`;
       if (isDoubao(d.model)) {
         $("cBailianName").hidden = true; $("cDoubaoName").hidden = false; setDMode("postpaid");
         $("cDenoise").parentElement.lastChild.textContent = " 录音里有底噪时勾选：先降噪再复刻。房间安静就别勾。";
@@ -2192,8 +2221,8 @@ const Clone = (() => {
       }
       $("cModelTitle").textContent = eleven ? "当前模型不在本页复刻" : "当前模型不使用声音复刻";
       $("cModelText").textContent = eleven
-        ? "本页支持百炼 Flash、Plus 和豆包的声音复刻。使用 ElevenLabs 请在 ElevenLabs 控制台创建音色后前往「选音色」刷新，或在顶部切换模型。"
-        : "Next 直接按顶部模型设置中的文字描述生成声音，不需要录音复刻。如需复刻自己的声音，请在顶部切换为百炼 Flash、Plus 或豆包。";
+        ? "本页支持百炼 Qwen-Audio-4、Flash、Plus 和豆包的声音复刻。使用 ElevenLabs 请在 ElevenLabs 控制台创建音色后前往「选音色」刷新，或在顶部切换模型。"
+        : "Next 直接按顶部模型设置中的文字描述生成声音，不需要录音复刻。如需复刻自己的声音，请在顶部切换为百炼 Qwen-Audio-4、Flash、Plus 或豆包。";
       $("cModelVoices").hidden = !eleven;
       $("cModelSettings").classList.toggle("primary", !eleven);
     },
@@ -2409,6 +2438,7 @@ const Say = (() => {
   S.elevenKey = d.eleven_key;
   S.doubaoKey = d.doubao_key;
   const modelName = {
+    "qwen-audio-4-tts": "qwen-audio-4-tts · 方言、重音与时长控制",
     "qwen-audio-3.1-tts-flash": "qwen-audio-3.1-tts-flash · 收藏音色",
     "qwen-audio-3.1-tts-plus": "qwen-audio-3.1-tts-plus · 高清音色与复刻",
     "qwen-audio-3.1-tts-next": "qwen-audio-3.1-tts-next · 文字描述声音",
@@ -2430,7 +2460,8 @@ const Say = (() => {
     const model = $("modelSelect").value;
     $("readMax").max = d.read_limit_caps[model];
     $("readMax").value = readLimits[model] ?? 1500;
-    $("readMaxHint").textContent = `可设置 1～${d.read_limit_caps[model]} 字。${model.endsWith("-next") ? "Next 为声音描述预留空间；音频仍受 120 秒限制，增加字数不保证能读完。" : isEleven(model) ? "Eleven 使用本插件保守的 2000 字符接口上限；更长文本需另行分段。" : isDoubao(model) ? "豆包单次提交上限为 10000 字符，按字符计费，1 个汉字计 2 个字符；长文等待时间与费用会增加。" : model === "qwen-audio-3.1-tts-plus" ? "Plus 上限按单次提交 20000 字符控制，按字符计费；长文等待时间与费用会增加。" : "Flash 上限按单次提交 20000 字符控制；长文等待时间与费用会增加。"}`;
+    $("readMaxHint").textContent = `可设置 1～${d.read_limit_caps[model]} 字。${model.endsWith("-next") ? "Next 为声音描述预留空间；音频仍受 120 秒限制，增加字数不保证能读完。" : isEleven(model) ? "Eleven 使用本插件保守的 2000 字符接口上限；更长文本需另行分段。" : isDoubao(model) ? "豆包单次提交上限为 10000 字符，按字符计费，1 个汉字计 2 个字符；长文等待时间与费用会增加。" : isV4(model) ? "Qwen-Audio-4 单次提交上限为 20000 字符，按字符计费，1 个汉字计 2 个字符；长文等待时间与费用会增加。" : model === "qwen-audio-3.1-tts-plus" ? "Plus 上限按单次提交 20000 字符控制，按字符计费；长文等待时间与费用会增加。" : "Flash 上限按单次提交 20000 字符控制；长文等待时间与费用会增加。"}`;
+    $("v4Fields").hidden = !isV4(model);
     $("flashFields").hidden = model !== "qwen-audio-3.1-tts-flash";
     $("plusFields").hidden = model !== "qwen-audio-3.1-tts-plus";
     $("nextFields").hidden = !$("modelSelect").value.endsWith("-next");

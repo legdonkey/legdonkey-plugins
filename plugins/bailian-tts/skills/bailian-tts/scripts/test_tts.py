@@ -1,4 +1,4 @@
-"""模型配置、Flash / Plus 音色隔离与合成请求契约测试，全部离线。"""
+"""模型配置、Flash / Plus / Qwen-Audio-4 音色隔离与合成请求契约测试，全部离线。"""
 import importlib.util
 from contextlib import nullcontext
 import io
@@ -10,6 +10,7 @@ import tempfile
 import sys
 from types import SimpleNamespace
 import unittest
+import wave
 from unittest.mock import MagicMock, patch
 
 spec = importlib.util.spec_from_file_location("tts", Path(__file__).with_name("tts.py"))
@@ -17,13 +18,14 @@ tts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tts)
 
 
-class ModelTests(unittest.TestCase):
+class ModelTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         for module, name, filename in ((tts, "SETTINGS_PATH", "settings.json"),
                                        (tts, "FAV_PATH", "favorites.txt"),
                                        (tts, "PLUS_FAV_PATH", "plus-favorites.txt"),
+                                       (tts, "V4_FAV_PATH", "v4-favorites.txt"),
                                        (tts, "KEY_PATH", "bailian.key"),
                                        (tts.eleven, "KEY_PATH", "elevenlabs.key"),
                                        (tts.eleven, "FAV_PATH", "elevenlabs-favorites.json"),
@@ -40,6 +42,15 @@ class ModelTests(unittest.TestCase):
         self.urlopen = network.start()
         self.addCleanup(network.stop)
 
+    def studio_routes(self):
+        with patch.object(tts.LocalUI, "serve", autospec=True) as serve, patch.object(sys, "stdout", new=io.StringIO()):
+            tts.cmd_ui(SimpleNamespace(page="voices", port=0, no_open=True))
+        ui, _, routes, *_ = serve.call_args.args
+        self.addCleanup(shutil.rmtree, ui.workdir)
+        return ui, routes
+
+
+class ModelTests(ModelTestBase):
     def test_generation_dispatches_selected_model(self):
         for model in tts.READ_LIMIT_CAPS:
             args = SimpleNamespace(synth_settings={"model": model}, rate=1.0, pitch=1.0, volume=50)
@@ -425,11 +436,11 @@ class ModelTests(unittest.TestCase):
                 tts.validate_synthesis(voice, "你好", None, args)
         for model in tts.BAILIAN_VOICE_MODELS:
             args.synth_settings["model"] = model
-            tts.validate_synthesis(tts.DEFAULT_VOICE, "甲" * 20000, None, args)
+            tts.validate_synthesis(tts.builtin_voice(model), "甲" * 20000, None, args)
             with self.assertRaisesRegex(SystemExit, "单段正文不能超过 20000 字符"):
-                tts.validate_synthesis(tts.DEFAULT_VOICE, "甲" * 20001, None, args)
+                tts.validate_synthesis(tts.builtin_voice(model), "甲" * 20001, None, args)
             with self.assertRaisesRegex(SystemExit, "指令过长"):
-                tts.validate_synthesis(tts.DEFAULT_VOICE, "你好", "甲" * 51, args)
+                tts.validate_synthesis(tts.builtin_voice(model), "你好", "甲" * 51, args)
 
     def test_synth_passes_requested_bailian_model_to_sdk(self):
         sdk = SimpleNamespace(SpeechSynthesizer=MagicMock(), AudioFormat=SimpleNamespace(WAV_24000HZ_MONO_16BIT="wav"))
@@ -586,13 +597,6 @@ class ModelTests(unittest.TestCase):
             tts.cmd_fav(args)
         self.assertIn(tts.PLUS_FAV_PATH, out.getvalue())
         self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), [])
-
-    def studio_routes(self):
-        with patch.object(tts.LocalUI, "serve", autospec=True) as serve, patch.object(sys, "stdout", new=io.StringIO()):
-            tts.cmd_ui(SimpleNamespace(page="voices", port=0, no_open=True))
-        ui, _, routes, *_ = serve.call_args.args
-        self.addCleanup(shutil.rmtree, ui.workdir)
-        return ui, routes
 
     def test_ui_state_returns_only_current_model_catalog_and_favorites(self):
         tts.save_favorites(["yuxiaoyun_v3.1"])
@@ -824,7 +828,7 @@ class ModelTests(unittest.TestCase):
                                           ("POST", "/clone", {}), ("POST", "/say", {"voice": tts.DEFAULT_VOICE, "text": "你好", "clone": True}),
                                           ("POST", "/say", {"voice": tts.DEFAULT_VOICE, "text": "", "clone": True})):
                 with self.subTest(model=model, path=path), patch.object(tts, "load_settings", return_value={"model": model}), patch.object(tts, "fetch_custom_voices") as fetch, patch.object(tts, "clone_voice") as clone, patch.object(tts, "save_favorites") as save, patch.object(ui, "say") as say:
-                    with self.assertRaisesRegex(SystemExit, "当前默认模型不支持百炼音色管理或声音复刻，请先在顶部切换为 Flash 或 Plus"):
+                    with self.assertRaisesRegex(SystemExit, "当前默认模型不支持百炼音色管理或声音复刻，请先在顶部切换为 Flash、Plus 或 Qwen-Audio-4"):
                         routes[method, path]({}, json.dumps(payload).encode(), "audio/wav" if path == "/clone" else "")
                     fetch.assert_not_called()
                     clone.assert_not_called()
@@ -856,17 +860,17 @@ class ModelTests(unittest.TestCase):
         with patch.object(ui, "say", return_value=("/audio", 1)) as say:
             for model in tts.BAILIAN_VOICE_MODELS:
                 settings = {"model": model}
-                request = {"voice": tts.DEFAULT_VOICE, "text": "你好", "clone": True, "model": model}
+                request = {"voice": tts.builtin_voice(model), "text": "你好", "clone": True, "model": model}
                 with patch.object(tts, "load_settings", return_value=settings):
                     first = routes["POST", "/say"]({}, json.dumps(request).encode(), "")
-                    second = routes["POST", "/say"]({}, json.dumps({"voice": tts.DEFAULT_VOICE, "text": "你好", "model": model}).encode(), "")
+                    second = routes["POST", "/say"]({}, json.dumps({"voice": tts.builtin_voice(model), "text": "你好", "model": model}).encode(), "")
                 self.assertFalse(first["cached"])
                 self.assertTrue(second["cached"])
-                say.assert_called_with(tts.DEFAULT_VOICE, "你好", None, settings, activate=False)
-            self.assertEqual(say.call_count, 2)
+                say.assert_called_with(tts.builtin_voice(model), "你好", None, settings, activate=False)
+            self.assertEqual(say.call_count, len(tts.BAILIAN_VOICE_MODELS))
         for model in (*tts.BAILIAN_VOICE_MODELS, tts.NEXT_MODEL, *tts.eleven.MODELS):
             settings = {"model": model}
-            voice = "eleven123" if model in tts.eleven.MODELS else tts.DEFAULT_VOICE
+            voice = "eleven123" if model in tts.eleven.MODELS else tts.builtin_voice(model)
             request = {"voice": voice, "text": "新句子", "model": model}
             with self.subTest(model=model), patch.object(tts, "load_settings", return_value=settings), patch.object(ui, "say", return_value=("/audio", 1)) as say:
                 routes["POST", "/say"]({}, json.dumps(request).encode(), "")
@@ -975,6 +979,119 @@ class ModelTests(unittest.TestCase):
                         self.assertNotIn(value, out.getvalue())
                     if model in tts.eleven.MODELS:
                         bailian_key.assert_not_called()
+
+
+class V4Tests(ModelTestBase):
+    def args(self, model=tts.V4_MODEL, **kw):
+        return SimpleNamespace(**{**dict(synth_settings={"model": model}, rate=1.0, pitch=1.0, volume=50, emotion=None,
+                                         instruct=None, voice=tts.builtin_voice(model), lang=None, duration=None), **kw})
+
+    def test_catalog_and_languages(self):
+        voices = tts.load_catalog(tts.V4_MODEL)
+        self.assertEqual(len({v["voice"] for v in voices}), 33)
+        self.assertTrue(all(v["voice"].endswith("_v4") for v in voices))
+        self.assertIn(tts.V4_DEFAULT_VOICE, [v["voice"] for v in voices])
+        codes = [x["code"] for x in tts.load_languages()]
+        self.assertEqual(len(codes), len(set(codes)))
+        self.assertLessEqual({"zh", "en", "zh-sh", "zh-yue", "zh-cmn-tw"}, set(codes))
+        self.assertEqual(tts.describe("xuyanchu_v4", tts.V4_MODEL), "xuyanchu_v4(许言初·女)")
+
+    def test_voices_do_not_cross_generations(self):
+        clone = tts.V4_MODEL + "-ygd-" + "a" * 32
+        with patch.object(sys, "stderr", new=io.StringIO()) as err:
+            for voice in ("longanhuan_v4", "Ethan_v4", clone):
+                tts.check_voice(voice, tts.V4_MODEL)
+        self.assertEqual(err.getvalue(), "")
+        for model, voice in ((tts.V4_MODEL, "longanhuan_v3.1"), (tts.V4_MODEL, tts.MODEL + "-ygd-" + "a" * 32),
+                             (tts.MODEL, "longanhuan_v4"), (tts.PLUS_MODEL, "longanhuan_v4"), (tts.MODEL, clone), (tts.PLUS_MODEL, clone)):
+            with self.subTest(model=model, voice=voice), self.assertRaises(SystemExit):
+                tts.check_voice(voice, model)
+        for voice in ("longanhuan_v4", clone):
+            self.assertTrue(tts.is_bailian_voice(voice))
+
+    def test_favorites_are_independent_and_not_inherited(self):
+        tts.save_favorites(["longanhuan_v3.1"])
+        self.assertEqual(tts.load_favorites(tts.V4_MODEL), [])
+        self.assertEqual(tts.default_voice(tts.V4_MODEL), ("longanhuan_v4", "内置默认"))
+        tts.save_favorites(["xuyanchu_v4"], tts.V4_MODEL)
+        self.assertEqual(tts.default_voice(tts.V4_MODEL), ("xuyanchu_v4", "Qwen-Audio-4 收藏第 1 个"))
+        self.assertEqual(tts.load_favorites(), ["longanhuan_v3.1"])
+        self.assertEqual(tts.load_favorites(tts.PLUS_MODEL), ["longanhuan_v3.1"])
+
+    def test_sdk_receives_language_and_duration_only_when_set(self):
+        sdk = SimpleNamespace(SpeechSynthesizer=MagicMock(), AudioFormat=SimpleNamespace(WAV_24000HZ_MONO_16BIT="wav"))
+        sdk.SpeechSynthesizer.return_value.call.return_value = b"a" * 2100
+        with patch.dict(sys.modules, {"dashscope.audio.tts_v2": sdk}), patch.object(tts, "init_dashscope"), patch.object(tts, "normalize"), patch.object(tts, "duration", return_value=5):
+            tts.synth_to_file("longanhuan_v4", "你好", None, self.args(lang="zh-sh", duration=5.0), "out.wav")
+            sent = sdk.SpeechSynthesizer.call_args.kwargs
+            self.assertEqual((sent["model"], sent["language_hints"], sent["additional_params"]), (tts.V4_MODEL, ["zh-sh"], {"duration": 5.0}))
+            tts.synth_to_file("longanhuan_v4", "你好", None, self.args(), "out.wav")
+            self.assertFalse({"language_hints", "additional_params"} & set(sdk.SpeechSynthesizer.call_args.kwargs))
+
+    def test_options_are_validated_before_synthesis(self):
+        ok = "我说的是<strong>明天</strong>，不是<strong>今天</strong>。"
+        tts.validate_synthesis("longanhuan_v4", ok, None, self.args(lang="zh-yue", duration=60))
+        for text, kw, error in (("你好", {"lang": "zh-xx"}, "不支持的语种代码"), ("你好", {"duration": 0}, "目标时长"),
+                                ("你好", {"duration": 60.5}, "目标时长"), ("你好", {"duration": float("nan")}, "目标时长"),
+                                ("<strong>你好", {}, "成对"), ("</strong>你好<strong>", {}, "成对"),
+                                ("<strong>你<strong>好</strong></strong>", {}, "成对")):
+            with self.subTest(text=text, kw=kw), self.assertRaisesRegex(SystemExit, error):
+                tts.validate_synthesis("longanhuan_v4", text, None, self.args(**kw))
+        for model in tts.READ_LIMIT_CAPS:
+            if model == tts.V4_MODEL:
+                continue
+            for text, kw in ((ok, {}), ("你好", {"lang": "zh-sh"}), ("你好", {"duration": 3.0})):
+                with self.subTest(model=model, kw=kw), self.assertRaisesRegex(SystemExit, "仅 qwen-audio-4-tts 支持"):
+                    tts.validate_synthesis("", text, None, self.args(model, **kw))
+
+    def test_script_language_persists_duration_is_one_shot_and_subtitles_are_clean(self):
+        source = Path(self.tmp.name) / "script.txt"
+        source.write_text("@duration 3.5\n[serious]我说的是<strong>明天</strong>。\n@lang zh-sh\n第二段\n第三段\n@lang\n第四段", encoding="utf-8")
+        out, seen = Path(self.tmp.name) / "dub", []
+
+        def fake(voice, text, instr, a, path):
+            seen.append((a.lang, a.duration))
+            with wave.open(path, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(b"\0\0" * 2400)
+            return 0.1
+        with patch.object(tts, "synth_to_file", side_effect=fake), patch.object(sys, "stdout", new=io.StringIO()):
+            tts.cmd_script(self.args(file=str(source), out_dir=str(out), gap=0))
+        self.assertEqual(seen, [(None, 3.5), ("zh-sh", None), ("zh-sh", None), (None, None)])
+        self.assertIn("\n我说的是明天。\n", (out / "subtitles.srt").read_text(encoding="utf-8"))
+        segments = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["segments"]
+        self.assertEqual((segments[0]["target_duration"], segments[1]["lang"]), (3.5, "zh-sh"))
+        for text, error in (("第一段\n@duration 3", "后面没有"), ("@duration 三秒\n第一段", "须为秒数"),
+                            ("@duration nan\n@duration 4\n第一段", ":1 目标时长"), ("@lang bad\n@lang zh-sh\n第一段", ":1 不支持的语种代码")):
+            source.write_text(text, encoding="utf-8")
+            with self.subTest(text=text), self.assertRaisesRegex(SystemExit, error):
+                tts.parse_script(str(source), "longanhuan_v4", None, tts.V4_MODEL)
+
+    def test_script_rejects_unused_v4_settings_on_other_models(self):
+        source = Path(self.tmp.name) / "script.txt"
+        for text, line in (("第一段\n@lang zh-sh", 2), ("@duration 3\n第一段", 1)):
+            source.write_text(text, encoding="utf-8")
+            with self.subTest(text=text), self.assertRaisesRegex(SystemExit, f":{line} .*仅 qwen-audio-4-tts 支持"):
+                tts.parse_script(str(source), tts.DEFAULT_VOICE, None, tts.MODEL)
+
+    def test_selected_text_drops_strong_markup(self):
+        self.assertEqual(tts.clean_markdown("是<strong>明天</strong>，不是今天。</strong>"), "是明天，不是今天。")
+
+    def test_studio_state_and_language_preview(self):
+        ui, routes = self.studio_routes()
+        with patch.object(tts, "load_settings", return_value={"model": tts.MODEL}):
+            self.assertEqual(routes["GET", "/state"]({}, b"", "")["languages"], [])
+        settings = {"model": tts.V4_MODEL}
+        with patch.object(tts, "load_settings", return_value=settings), patch.object(ui, "say", return_value=("/audio", 1)) as say:
+            state = routes["GET", "/state"]({}, b"", "")
+            self.assertEqual((len(state["catalog"]), state["favorites"]), (33, []))
+            self.assertIn("zh-sh", [x["code"] for x in state["languages"]])
+            send = lambda **kw: routes["POST", "/say"]({}, json.dumps({"voice": "longanhuan_v4", "text": "你好", "model": tts.V4_MODEL, **kw}).encode(), "")
+            self.assertFalse(send()["cached"])
+            self.assertFalse(send(lang="zh-sh")["cached"])
+            self.assertTrue(send(lang="zh-sh")["cached"])
+            say.assert_called_with("longanhuan_v4", "你好", None, settings, activate=False, lang="zh-sh")
+            with self.assertRaisesRegex(SystemExit, "不支持的语种代码"):
+                send(lang="xx")
 
 
 class UIPortTests(unittest.TestCase):
