@@ -18,7 +18,7 @@ python3 "$skill_dir/scripts/run.py" <子命令> ...
 | 什么时候 | 读哪份 |
 | --- | --- |
 | 默认模型是 `qwen-audio-4-tts`，要设计语气、方言、时长、重音 | [references/qwen.md](references/qwen.md) |
-| 默认模型是 `doubao-seed-tts-3.0`，要设计语气、选音色 | [references/doubao.md](references/doubao.md) |
+| 默认模型是 `doubao-seed-tts-3.0`，要设计语气 | [references/doubao.md](references/doubao.md) |
 | 第一次使用、配置 Key、打开工作台、切换模型 | [references/workbench.md](references/workbench.md) |
 | 复刻声音、删除复刻音色 | [references/clone.md](references/clone.md) |
 | 选中文字按键朗读 | [references/read-aloud.md](references/read-aloud.md) |
