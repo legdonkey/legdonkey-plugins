@@ -3,7 +3,7 @@
   "owner": {
     "name": "legdonkey"
   },
-  "description": "legdonkey 的 Claude Code 工具集市，收录五个插件：privatize-fork（开源 fork 一次性私有化脚手架）、bailian-tts（阿里百炼 Qwen-Audio 配音）、explainer-video（中文讲解视频，依赖 bailian-tts）、media-review（用 Gemini 或 Astra 审查音视频）与 auto-effort（Claude Code 逐轮自动选 effort，仅 CC）。",
+  "description": "legdonkey 的 Claude Code 工具集市，收录四个插件：privatize-fork（开源 fork 一次性私有化脚手架）、bailian-tts（阿里百炼 Qwen-Audio 配音）、media-review（用 Gemini 或 Astra 审查音视频）与 auto-effort（Claude Code 逐轮自动选 effort，仅 CC）。",
   "plugins": [
     {
       "name": "privatize-fork",
@@ -16,12 +16,6 @@
       "source": "./plugins/bailian-tts",
       "description": "阿里百炼 Qwen-Audio-4 / 3.1 语音合成：自然语言指令与文本内情感标签控制语气，Qwen-Audio-4 支持方言、目标时长与重音，按脚本批量生成配音与字幕、复刻自己的声音。跨 Claude Code、Codex 与 Pi。",
       "version": "2.18.0"
-    },
-    {
-      "name": "explainer-video",
-      "source": "./plugins/explainer-video",
-      "description": "制作带旁白、字幕、BGM、音效和高级动效的中文讲解视频（MP4）：百炼 TTS 配音、Whisper 对时、分镜、子代理并行用 HyperFrames 搭场景、本地 MusicGen 生成 BGM、闪避混音与响度标准化、渲染质检。依赖 bailian-tts 插件。跨 Claude Code、Codex 与 Pi。",
-      "version": "1.0.0"
     },
     {
       "name": "media-review",
